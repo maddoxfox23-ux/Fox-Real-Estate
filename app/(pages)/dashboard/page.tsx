@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ensureAccount } from "@/actions/accounts";
 import { getPortfolioSummary, listProperties } from "@/actions/properties";
+import { getPropertyOccupancy, getRentSummary } from "@/actions/leases";
+import { RentSummary } from "@/components/dashboard/rent-summary";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PortfolioSummary } from "@/components/dashboard/portfolio-summary";
@@ -27,7 +29,12 @@ export default async function DashboardPage() {
     return <ErrorCard message={account.error} />;
   }
 
-  const [summary, properties] = await Promise.all([getPortfolioSummary(), listProperties()]);
+  const [summary, properties, rentSummary, occupancy] = await Promise.all([
+    getPortfolioSummary(),
+    listProperties(),
+    getRentSummary(),
+    getPropertyOccupancy(),
+  ]);
 
   return (
     <div className="grid gap-6">
@@ -40,13 +47,26 @@ export default async function DashboardPage() {
 
       {summary.ok ? <PortfolioSummary summary={summary.data} /> : <ErrorCard message={summary.error} />}
 
+      {rentSummary.ok ? <RentSummary summary={rentSummary.data} /> : <ErrorCard message={rentSummary.error} />}
+
       {properties.ok ? (
         properties.data.length === 0 ? (
           <EmptyState />
         ) : (
           <section aria-label="Properties" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {properties.data.map((property) => (
-              <PropertyCard key={property.id} property={property} />
+              <PropertyCard
+                key={property.id}
+                property={property}
+                occupancy={
+                  occupancy.ok && occupancy.data[property.id]
+                    ? {
+                        tenantName: occupancy.data[property.id].tenantName,
+                        leaseId: occupancy.data[property.id].leaseId,
+                      }
+                    : null
+                }
+              />
             ))}
           </section>
         )

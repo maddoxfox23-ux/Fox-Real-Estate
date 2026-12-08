@@ -1,0 +1,29 @@
+{
+  "agent": "step-checker",
+  "phase": "phase-2",
+  "round": 1,
+  "verdict": "PASS",
+  "compiler_verified": false,
+  "recorded_by": "senior-manager (step-checker had no Write tool; content transcribed from its round-1 hand-back report)",
+  "history": [
+    {"round": 0, "verdict": "FAIL", "blocking": ["B1 frontend-dev: forms sent Zod output (cents) to actions that re-parse as dollars -> 100x money", "B2 database-dev: gist_uuid_ops version concern (dismissed by manager: available since PG10)"]}
+  ],
+  "blocking": [],
+  "non_blocking": [
+    {"owner": "frontend-dev", "file": "app/(pages)/leases/[id]/page.tsx", "issue": "Any getLease failure calls notFound(), including transient DB errors."},
+    {"owner": "backend-dev", "file": "actions/leases.ts", "issue": "Occupancy and rent summary use stored status 'active', not dates (documented)."},
+    {"owner": "database-dev", "file": "src/types/supabase.ts", "issue": "Hand-written; regenerate when a DB is available."},
+    {"owner": "database-dev", "file": "supabase/migrations/20261209000001_phase2_tenants_leases.sql", "issue": "Watch item (former B2, dismissed): extensions.gist_uuid_ops in EXCLUDE; fine on PG10+, unverified without a database."},
+    {"owner": "all", "file": "n/a", "issue": "tsc and lint were not run; Zod v4 ctx.issues.push and rpc().eq() typing unverified."}
+  ],
+  "checklist": {
+    "1": "pass", "2": "pass", "3": "pass", "4": "pass (B2 dismissed)", "5": "pass (hand trace)",
+    "6": "pass (49 counted)", "7": "pass", "8": "pass", "9": "pass",
+    "10": "pass: cents conversion applied once via safeParse in actions; forms send raw getValues()",
+    "11": "pass (unverified)",
+    "12": "pass: forms send LeaseFormInput/PaymentFormInput matching action signatures; edit defaults are dollar strings",
+    "13": "pass", "14": "pass", "15": "pass", "16": "pass (best effort)",
+    "17": "pass: 23P01 -> message + fieldErrors.start_date -> setError/formError role=alert; payments revalidate lease, leases, dashboard"
+  },
+  "b1_status": "fixed (lease-form.tsx:117, payment-form.tsx:112)"
+}

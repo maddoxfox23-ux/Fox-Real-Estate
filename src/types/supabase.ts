@@ -208,6 +208,219 @@ export type Database = {
           },
         ]
       }
+      tenants: {
+        Row: {
+          id: string
+          account_id: string
+          full_name: string
+          email: string | null
+          phone: string | null
+          notes: string | null
+          created_by: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          account_id: string
+          full_name: string
+          email?: string | null
+          phone?: string | null
+          notes?: string | null
+          created_by: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          account_id?: string
+          full_name?: string
+          email?: string | null
+          phone?: string | null
+          notes?: string | null
+          created_by?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'tenants_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      leases: {
+        Row: {
+          id: string
+          account_id: string
+          property_id: string
+          primary_tenant_id: string
+          start_date: string
+          end_date: string | null
+          monthly_rent_cents: number
+          due_day: number
+          security_deposit_cents: number
+          status: Database['public']['Enums']['lease_status']
+          notes: string | null
+          created_by: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          account_id: string
+          property_id: string
+          primary_tenant_id: string
+          start_date: string
+          end_date?: string | null
+          monthly_rent_cents: number
+          due_day: number
+          security_deposit_cents?: number
+          status?: Database['public']['Enums']['lease_status']
+          notes?: string | null
+          created_by: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          account_id?: string
+          property_id?: string
+          primary_tenant_id?: string
+          start_date?: string
+          end_date?: string | null
+          monthly_rent_cents?: number
+          due_day?: number
+          security_deposit_cents?: number
+          status?: Database['public']['Enums']['lease_status']
+          notes?: string | null
+          created_by?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'leases_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'leases_property_id_fkey'
+            columns: ['property_id', 'account_id']
+            isOneToOne: false
+            referencedRelation: 'properties'
+            referencedColumns: ['id', 'account_id']
+          },
+          {
+            foreignKeyName: 'leases_primary_tenant_id_fkey'
+            columns: ['primary_tenant_id', 'account_id']
+            isOneToOne: false
+            referencedRelation: 'tenants'
+            referencedColumns: ['id', 'account_id']
+          },
+        ]
+      }
+      rent_payments: {
+        Row: {
+          id: string
+          account_id: string
+          lease_id: string
+          amount_cents: number
+          paid_on: string
+          period_month: string
+          method: Database['public']['Enums']['payment_method']
+          note: string | null
+          created_by: string
+          edited_at: string | null
+          edited_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          account_id: string
+          lease_id: string
+          amount_cents: number
+          paid_on: string
+          period_month: string
+          method: Database['public']['Enums']['payment_method']
+          note?: string | null
+          created_by: string
+          edited_at?: string | null
+          edited_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          account_id?: string
+          lease_id?: string
+          amount_cents?: number
+          paid_on?: string
+          period_month?: string
+          method?: Database['public']['Enums']['payment_method']
+          note?: string | null
+          created_by?: string
+          edited_at?: string | null
+          edited_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'rent_payments_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'rent_payments_lease_id_fkey'
+            columns: ['lease_id', 'account_id']
+            isOneToOne: false
+            referencedRelation: 'leases'
+            referencedColumns: ['id', 'account_id']
+          },
+        ]
+      }
+      rent_payment_audit: {
+        Row: {
+          id: string
+          account_id: string
+          payment_id: string
+          lease_id: string
+          action: string
+          old_row: Json
+          changed_by: string | null
+          changed_at: string
+        }
+        Insert: {
+          id?: string
+          account_id: string
+          payment_id: string
+          lease_id: string
+          action: string
+          old_row: Json
+          changed_by?: string | null
+          changed_at?: string
+        }
+        Update: {
+          id?: string
+          account_id?: string
+          payment_id?: string
+          lease_id?: string
+          action?: string
+          old_row?: Json
+          changed_by?: string | null
+          changed_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -234,12 +447,37 @@ export type Database = {
         }
         Returns: undefined
       }
+      lease_balances: {
+        Args: {
+          p_as_of: string
+        }
+        Returns: {
+          lease_id: string
+          account_id: string
+          property_id: string
+          primary_tenant_id: string
+          status: Database['public']['Enums']['lease_status']
+          monthly_rent_cents: number
+          due_day: number
+          period_month: string
+          rent_due_this_month_cents: number
+          paid_this_month_cents: number
+          billed_to_date_cents: number
+          paid_to_date_cents: number
+          outstanding_cents: number
+          past_due_cents: number
+          is_overdue: boolean
+          next_due_date: string | null
+        }[]
+      }
     }
     Enums: {
       account_role: 'owner' | 'member'
       invite_status: 'pending' | 'accepted' | 'revoked'
       property_type: 'long_term_rental' | 'short_term_rental' | 'personal_holding'
       property_status: 'active' | 'vacant' | 'under_renovation' | 'sold'
+      lease_status: 'upcoming' | 'active' | 'ended'
+      payment_method: 'cash' | 'check' | 'transfer' | 'other'
     }
     CompositeTypes: {
       [_ in never]: never
@@ -268,6 +506,8 @@ export const Constants = {
       invite_status: ['pending', 'accepted', 'revoked'],
       property_type: ['long_term_rental', 'short_term_rental', 'personal_holding'],
       property_status: ['active', 'vacant', 'under_renovation', 'sold'],
+      lease_status: ['upcoming', 'active', 'ended'],
+      payment_method: ['cash', 'check', 'transfer', 'other'],
     },
   },
 } as const

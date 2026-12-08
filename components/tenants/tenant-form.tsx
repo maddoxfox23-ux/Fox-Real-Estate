@@ -1,0 +1,126 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useForm, type FieldPath } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  tenantFormSchema,
+  type TenantFormInput,
+  type TenantFormValues,
+} from "@/lib/validations/tenant";
+import type { ActionResult } from "@/lib/validations/result";
+import type { Tables } from "@/src/types/supabase";
+
+type Tenant = Tables<"tenants">;
+
+type TenantFormProps = {
+  action: (input: TenantFormInput) => Promise<ActionResult<Tenant>>;
+  tenant?: Tenant;
+};
+
+const FIELD_NAMES: ReadonlyArray<FieldPath<TenantFormInput>> = [
+  "full_name",
+  "email",
+  "phone",
+  "notes",
+];
+
+export function TenantForm({ action, tenant }: TenantFormProps) {
+  const router = useRouter();
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<TenantFormInput, unknown, TenantFormValues>({
+    resolver: zodResolver(tenantFormSchema),
+    defaultValues: {
+      full_name: tenant?.full_name ?? "",
+      email: tenant?.email ?? "",
+      phone: tenant?.phone ?? "",
+      notes: tenant?.notes ?? "",
+    },
+  });
+
+  const fieldError = (name: FieldPath<TenantFormInput>): string | undefined => {
+    const message = errors[name]?.message;
+    return typeof message === "string" ? message : undefined;
+  };
+
+  const inputProps = (name: FieldPath<TenantFormInput>) => ({
+    id: name,
+    "aria-invalid": errors[name] ? true : undefined,
+    "aria-describedby": errors[name] ? `${name}-error` : undefined,
+  });
+
+  const onSubmit = async (values: TenantFormValues) => {
+    setFormError(null);
+    const result = await action(values);
+    if (!result.ok) {
+      let mapped = false;
+      if (result.fieldErrors) {
+        for (const [key, messages] of Object.entries(result.fieldErrors)) {
+          const name = FIELD_NAMES.find((n) => n === key);
+          if (name && messages[0]) {
+            setError(name, { type: "server", message: messages[0] });
+            mapped = true;
+          }
+        }
+      }
+      setFormError(result.error);
+      if (!mapped) toast.error(result.error);
+      return;
+    }
+    toast.success(tenant ? "Tenant updated" : "Tenant created");
+    router.push("/tenants");
+    router.refresh();
+  };
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-5">
+      {formError ? (
+        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {formError}
+        </p>
+      ) : null}
+
+      <FormField id="full_name" label="Full name" error={fieldError("full_name")}>
+        <Input {...register("full_name")} {...inputProps("full_name")} autoComplete="off" />
+      </FormField>
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <FormField id="email" label="Email (optional)" error={fieldError("email")}>
+          <Input {...register("email")} {...inputProps("email")} type="email" autoComplete="off" />
+        </FormField>
+        <FormField id="phone" label="Phone (optional)" error={fieldError("phone")}>
+          <Input {...register("phone")} {...inputProps("phone")} type="tel" autoComplete="off" />
+        </FormField>
+      </div>
+
+      <FormField id="notes" label="Notes (optional)" error={fieldError("notes")}>
+        <Textarea
+          {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
+          {...inputProps("notes")}
+          rows={4}
+        />
+      </FormField>
+
+      <div className="flex gap-3">
+        <Button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? "Saving..." : tenant ? "Save changes" : "Create tenant"}
+        </Button>
+        <Button type="button" variant="outline" onClick={() => router.push("/tenants")}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}

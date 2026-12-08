@@ -198,7 +198,13 @@ export async function deleteProperty(id: string): Promise<ActionResult<Property>
       .eq("id", id)
       .select()
       .maybeSingle();
-    if (error) return { ok: false, error: friendlyError("deleteProperty", error) };
+    if (error) {
+      if (error.code === "23503") {
+        console.error("[actions/properties:deleteProperty]", error);
+        return { ok: false, error: "This property has leases. Delete its leases first." };
+      }
+      return { ok: false, error: friendlyError("deleteProperty", error) };
+    }
     if (!data) return { ok: false, error: "Property not found" };
 
     revalidatePath("/dashboard");

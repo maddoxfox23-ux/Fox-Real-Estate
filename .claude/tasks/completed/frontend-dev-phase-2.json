@@ -1,0 +1,43 @@
+{
+  "agent": "frontend-dev",
+  "phase": "phase-2",
+  "status": "DONE",
+  "artifacts": [
+    "app/(pages)/tenants/page.tsx",
+    "app/(pages)/tenants/new/page.tsx",
+    "app/(pages)/tenants/[id]/edit/page.tsx",
+    "app/(pages)/leases/page.tsx",
+    "app/(pages)/leases/new/page.tsx",
+    "app/(pages)/leases/[id]/page.tsx",
+    "app/(pages)/leases/[id]/edit/page.tsx",
+    "app/(pages)/dashboard/page.tsx",
+    "components/tenants/tenant-form.tsx",
+    "components/tenants/delete-tenant-button.tsx",
+    "components/leases/lease-form.tsx",
+    "components/leases/lease-status-badge.tsx",
+    "components/leases/lease-balance.tsx",
+    "components/leases/delete-lease-button.tsx",
+    "components/payments/payment-form.tsx",
+    "components/payments/payment-history.tsx",
+    "components/payments/delete-payment-button.tsx",
+    "components/dashboard/rent-summary.tsx",
+    "components/properties/property-card.tsx",
+    "components/nav/app-nav.tsx",
+    "components/ui/form-field.tsx",
+    "components/ui/error-card.tsx",
+    "lib/format.ts"
+  ],
+  "compiler_verified": false,
+  "deviations": [
+    "Added two small shared primitives under components/ui (form-field.tsx, error-card.tsx) instead of duplicating them per form/page.",
+    "PaymentForm paid_on defaults empty with a 'Today' button that fills it from a click handler (no date computed during render).",
+    "Payment edit uses an inline editor panel under the history table (client state) rather than a separate route."
+  ],
+  "notes": [
+    "fix1: forms send raw dollar input (B1)",
+    "No shell available: tsc, lint and build were NOT run. Nothing is compiler-verified.",
+    "Server field-error mapping uses explicit field-name lists, not schema.shape, because lease schema has a refine.",
+    "Types Tables<'tenants'|'leases'|'rent_payments'> require database-dev's regenerated src/types/supabase.ts.",
+    "RentSummary / LeaseBalance / LeaseListItem types are imported from @/lib/validations/lease per the interface; LeaseStatus value 'sold' filter uses properties.status."
+  ]
+}

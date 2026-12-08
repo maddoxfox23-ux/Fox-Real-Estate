@@ -95,3 +95,59 @@ Phase 1.1 invite changes:
 | `deleteProperty` | `(id: string) => Promise<ActionResult<Property>>` | Returns deleted row. Error "Property not found" | `/dashboard` |
 
 Raw database errors are never returned; they are logged server-side and mapped to friendly messages.
+
+---
+
+# Phase 2: tenants, leases, rent payments
+
+Still all Server Actions (no `app/api/` routes). Every action calls Clerk `auth()` first ("Not signed in"), scopes every query with `.eq("account_id", <active account>)` from `getCurrentAccount()`, inserts `account_id` + `created_by` (Clerk userId), validates ids with `z.uuid()` (invalid id => the "... not found" error) and never returns raw DB messages.
+
+## Conventions
+- Money: Phase 2 amounts are integer cents (`*_cents`, bigint -> JS number). Forms submit dollars; schemas convert via `Math.round(x * 100)`. Rejects NaN, negatives, more than 2 decimals. Field names `monthly_rent`, `security_deposit`, `amount` are dollars on INPUT and cents on OUTPUT of the schema; actions map to `*_cents` columns.
+- Dates: `"YYYY-MM-DD"` strings. `as_of` = UTC date `new Date().toISOString().slice(0, 10)`, computed only inside actions (UTC, not the user's time zone).
+- Balances come from RPC `lease_balances(p_as_of)` filtered by `account_id` (and `lease_id` in `getLease`), mapped from snake_case to `LeaseBalance`.
+- Lease list joins use follow-up queries (properties, tenants) instead of PostgREST embeds (composite FKs make embeds ambiguous). Missing joins fall back to "Unknown property" / "Unknown tenant".
+- Shared helpers (client-safe) live in `lib/validations/money.ts`: `dollarsToCents`, `positiveCentsSchema`, `optionalCentsSchema`, `isoDateSchema`, `optionalIsoDateSchema`, `optionalTextSchema`, `fieldErrorsFromIssues`.
+
+## Validation schemas
+### `@/lib/validations/tenant`
+- `tenantFormSchema` (`full_name` 1-200 "Name is required"; `email?` ""/null -> null, valid, lowercased; `phone?` <=40; `notes?` <=5000); `TenantFormInput`, `TenantFormValues`.
+### `@/lib/validations/lease`
+- `leaseStatusSchema`, `LeaseStatus`, `LEASE_STATUS_LABELS`
+- `leaseFormSchema` (`property_id`, `primary_tenant_id`, `start_date`, `end_date?`, `monthly_rent`, `due_day` 1-28, `security_deposit?`, `status?` default "upcoming", `notes?`; end >= start refine on `end_date`); `LeaseFormInput`, `LeaseFormValues`
+- Types: `LeaseBalance`, `LeaseListItem`, `PropertyOccupancy`, `RentSummary` (as in phase-2-interface.md)
+### `@/lib/validations/payment`
+- `paymentMethodSchema`, `PaymentMethod`, `PAYMENT_METHOD_LABELS`
+- `paymentFormSchema` (`amount`, `paid_on`, `period_month` "YYYY-MM" or "YYYY-MM-DD" -> "YYYY-MM-01", `method`, `note?` <=1000); `PaymentFormInput`, `PaymentFormValues`; `RentPayment = Tables<"rent_payments">`
+
+## Server Actions
+### `@/actions/tenants` (revalidates `/tenants`, `/leases`)
+| Action | Signature | Errors |
+|---|---|---|
+| `listTenants` | `() => ActionResult<Tenant[]>` (full_name asc) | |
+| `getTenant` | `(id) => ActionResult<Tenant>` | "Tenant not found" |
+| `createTenant` | `(input: TenantFormInput) => ActionResult<Tenant>` | "Please fix the highlighted fields" + fieldErrors |
+| `updateTenant` | `(id, input) => ActionResult<Tenant>` | validation, "Tenant not found" |
+| `deleteTenant` | `(id) => ActionResult<Tenant>` | 23503 "This tenant is on a lease. Delete or reassign the lease first.", "Tenant not found" |
+
+### `@/actions/leases` (mutations revalidate `/leases`, `/leases/${id}`, `/dashboard`)
+| Action | Signature | Errors |
+|---|---|---|
+| `listLeases` | `() => ActionResult<LeaseListItem[]>` (status active, upcoming, ended; then start_date desc) | |
+| `getLease` | `(id) => ActionResult<LeaseListItem>` | "Lease not found" |
+| `createLease` | `(input: LeaseFormInput) => ActionResult<Lease>` | validation; 23P01 "This property already has an active or upcoming lease that overlaps these dates." (+ fieldErrors.start_date); LS001 "Leases can only be added to long-term rental properties." (+ fieldErrors.property_id); 23503 "Choose a property and tenant from this account." |
+| `updateLease` | `(id, input) => ActionResult<Lease>` | same as create + "Lease not found" |
+| `deleteLease` | `(id) => ActionResult<Lease>` | owners only: "Only an account owner can delete leases" (role checked first; also returned when RLS filters out the delete). Cascades to payments (audited) |
+| `getPropertyOccupancy` | `() => ActionResult<PropertyOccupancy>` (keyed by property id; leases with status 'active' covering as_of) | |
+| `getRentSummary` | `() => ActionResult<RentSummary>` | |
+
+### `@/actions/payments` (revalidates `/leases/${leaseId}`, `/leases`, `/dashboard`)
+| Action | Signature | Errors |
+|---|---|---|
+| `listPayments` | `(leaseId) => ActionResult<RentPayment[]>` (period_month desc, paid_on desc) | "Lease not found" |
+| `createPayment` | `(leaseId, input: PaymentFormInput) => ActionResult<RentPayment>` | "Lease not found", validation |
+| `updatePayment` | `(id, input) => ActionResult<RentPayment>` | "Payment not found", validation. Edits are audited by a DB trigger (`edited_at`/`edited_by` set) |
+| `deletePayment` | `(id) => ActionResult<RentPayment>` | "Only an account owner can delete payments" (invalid id: "Payment not found") |
+
+### `@/actions/properties` (change)
+- `deleteProperty`: 23503 => "This property has leases. Delete its leases first."

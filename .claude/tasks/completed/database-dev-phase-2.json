@@ -1,0 +1,23 @@
+{
+  "agent": "database-dev",
+  "phase": "phase-2",
+  "status": "DONE",
+  "artifacts": [
+    "supabase/migrations/20261209000001_phase2_tenants_leases.sql",
+    "supabase/tests/02_phase2_tenants_leases.test.sql",
+    "src/types/supabase.ts"
+  ],
+  "sql_file_for_user": "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\supabase\\migrations\\20261209000001_phase2_tenants_leases.sql",
+  "tests_run": false,
+  "compiler_verified": false,
+  "deviations": [
+    "rent_payment_audit.account_id has no FK to accounts (interface allowed it): an AFTER DELETE audit insert during an account cascade delete would violate the FK.",
+    "Constraints on the NEW tables (checks, unique, composite FKs) are inline in create table if not exists rather than DO blocks; DO-block guards are used for properties_id_account_id_key and leases_no_overlap (the only additions to existing/alter-time objects).",
+    "EXCLUDE uses the qualified opclass extensions.gist_uuid_ops (assumes btree_gist is installed in schema extensions)."
+  ],
+  "notes": [
+    "No shell was used; nothing was executed. SQL, pgTAP tests (plan 49, counted by hand) and types are unverified.",
+    "Enforce-lease-property-type trigger function is SECURITY DEFINER so the property lookup is not RLS-filtered; unknown property falls through to the composite FK (23503).",
+    "Types hand-written; Phase 1 tables untouched."
+  ]
+}

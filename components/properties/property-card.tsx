@@ -6,7 +6,15 @@ import { formatUSD } from "@/lib/format";
 import { PROPERTY_STATUS_LABELS, PROPERTY_TYPE_LABELS } from "@/lib/validations/property";
 import type { Tables } from "@/src/types/supabase";
 
-export function PropertyCard({ property }: { property: Tables<"properties"> }) {
+export type PropertyCardOccupancy = { tenantName: string; leaseId: string } | null;
+
+export function PropertyCard({
+  property,
+  occupancy,
+}: {
+  property: Tables<"properties">;
+  occupancy?: PropertyCardOccupancy;
+}) {
   return (
     <Card>
       <CardHeader>
@@ -24,6 +32,26 @@ export function PropertyCard({ property }: { property: Tables<"properties"> }) {
           <p className="text-xs text-muted-foreground">Current value</p>
           <p className="text-lg font-semibold">{formatUSD(property.current_value)}</p>
         </div>
+        {property.property_type === "long_term_rental" ? (
+          occupancy ? (
+            <p className="text-sm">
+              Tenant:{" "}
+              <Link href={`/leases/${occupancy.leaseId}`} className="font-medium underline underline-offset-4">
+                {occupancy.tenantName}
+              </Link>
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Vacant{" "}
+              <Link
+                href={`/leases/new?propertyId=${property.id}`}
+                className="font-medium text-foreground underline underline-offset-4"
+              >
+                Add lease
+              </Link>
+            </p>
+          )
+        ) : null}
         <Link
           href={`/properties/${property.id}/edit`}
           className={buttonVariants({ variant: "outline", size: "sm", className: "w-fit" })}

@@ -1,0 +1,28 @@
+{
+  "agent": "backend-dev",
+  "phase": "phase-2",
+  "status": "DONE",
+  "artifacts": [
+    "lib/validations/money.ts",
+    "lib/validations/tenant.ts",
+    "lib/validations/lease.ts",
+    "lib/validations/payment.ts",
+    "actions/tenants.ts",
+    "actions/leases.ts",
+    "actions/payments.ts",
+    "actions/properties.ts",
+    ".claude/tasks/completed/api-contract.md",
+    ".claude/tasks/completed/backend-dev-phase-2.json"
+  ],
+  "compiler_verified": false,
+  "deviations": [
+    "Added lib/validations/money.ts (optional file in scope) with shared money/date/fieldErrors helpers; it is client-safe.",
+    "Lease joins use follow-up queries instead of PostgREST embeds; missing joins fall back to 'Unknown property'/'Unknown tenant'.",
+    "deleteLease/deletePayment return the owners-only message when delete affects 0 rows (RLS filtered); an invalid id returns the not-found message."
+  ],
+  "notes": [
+    "No shell available: tsc, lint and tests were NOT run. Nothing is compiler-verified.",
+    "Points to check on first tsc run: ctx.issues.push custom issues in Zod v4 transforms, and .eq() chained on supabase.rpc() results against hand-written types.",
+    "getRentSummary counts occupancy from leases with stored status 'active' covering today (UTC); status is not auto-derived from dates."
+  ]
+}

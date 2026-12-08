@@ -1,0 +1,37 @@
+import { createLease } from "@/actions/leases";
+import { listProperties } from "@/actions/properties";
+import { listTenants } from "@/actions/tenants";
+import { LeaseForm } from "@/components/leases/lease-form";
+import { ErrorCard } from "@/components/ui/error-card";
+
+export default async function NewLeasePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ propertyId?: string | string[] }>;
+}) {
+  const { propertyId } = await searchParams;
+  const [properties, tenants] = await Promise.all([listProperties(), listTenants()]);
+
+  if (!properties.ok) {
+    return <ErrorCard title="We couldn't load your properties" message={properties.error} />;
+  }
+  if (!tenants.ok) {
+    return <ErrorCard title="We couldn't load your tenants" message={tenants.error} />;
+  }
+
+  const eligible = properties.data
+    .filter((p) => p.property_type === "long_term_rental" && p.status !== "sold")
+    .map((p) => ({ id: p.id, name: p.name }));
+
+  return (
+    <div className="mx-auto grid max-w-2xl gap-6">
+      <h1 className="text-2xl font-semibold tracking-tight">Add lease</h1>
+      <LeaseForm
+        action={createLease}
+        properties={eligible}
+        tenants={tenants.data.map((t) => ({ id: t.id, full_name: t.full_name }))}
+        defaultPropertyId={typeof propertyId === "string" ? propertyId : undefined}
+      />
+    </div>
+  );
+}
