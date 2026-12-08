@@ -2,6 +2,8 @@ import Link from "next/link";
 import { ensureAccount } from "@/actions/accounts";
 import { getPortfolioSummary, listProperties } from "@/actions/properties";
 import { getPropertyOccupancy, getRentSummary } from "@/actions/leases";
+import { getBookingSummary } from "@/actions/bookings";
+import { BookingsSummaryCard } from "@/components/dashboard/bookings-summary";
 import { RentSummary } from "@/components/dashboard/rent-summary";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,11 +31,12 @@ export default async function DashboardPage() {
     return <ErrorCard message={account.error} />;
   }
 
-  const [summary, properties, rentSummary, occupancy] = await Promise.all([
+  const [summary, properties, rentSummary, occupancy, bookingSummary] = await Promise.all([
     getPortfolioSummary(),
     listProperties(),
     getRentSummary(),
     getPropertyOccupancy(),
+    getBookingSummary(),
   ]);
 
   return (
@@ -48,6 +51,12 @@ export default async function DashboardPage() {
       {summary.ok ? <PortfolioSummary summary={summary.data} /> : <ErrorCard message={summary.error} />}
 
       {rentSummary.ok ? <RentSummary summary={rentSummary.data} /> : <ErrorCard message={rentSummary.error} />}
+
+      {bookingSummary.ok ? (
+        <BookingsSummaryCard summary={bookingSummary.data} />
+      ) : (
+        <ErrorCard message={bookingSummary.error} />
+      )}
 
       {properties.ok ? (
         properties.data.length === 0 ? (

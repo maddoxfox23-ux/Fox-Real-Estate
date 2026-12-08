@@ -150,4 +150,44 @@ Still all Server Actions (no `app/api/` routes). Every action calls Clerk `auth(
 | `deletePayment` | `(id) => ActionResult<RentPayment>` | "Only an account owner can delete payments" (invalid id: "Payment not found") |
 
 ### `@/actions/properties` (change)
-- `deleteProperty`: 23503 => "This property has leases. Delete its leases first."
+- `deleteProperty`: 23503 => "This property has leases or bookings. Delete them first." (Phase 3 updated; was "This property has leases. Delete its leases first.")
+
+---
+
+# Phase 3: bookings
+
+Still all Server Actions. Same conventions as Phase 2 (Clerk `auth()` first, `account_id` scoping via `getCurrentAccount()`, inserts set `account_id` + `created_by`, ids validated with `z.uuid()`, no raw DB messages). Authoritative detail: `.claude/tasks/active/phase-3-interface.md`.
+
+## Conventions
+- Money: `nightly_rate`, `total` (booking) and `amount` (booking payment) are DOLLARS on schema input and integer CENTS on output. Clients submit RAW form values; conversion happens once, in the schema. Actions store `nightly_rate_cents`, `total_cents`, `amount_cents`.
+- `total` blank/null/undefined => `null` => the action stores `total_cents = nights * nightly_rate_cents`. Helper: `optionalNullableCentsSchema` (additive in `lib/validations/money.ts`).
+- Dates: `"YYYY-MM-DD"`; `check_out` is EXCLUSIVE (back-to-back stays allowed). Months: `"YYYY-MM"`. Today = UTC date computed inside actions only.
+- Refunds are stored as positive `amount_cents` with `kind = 'refund'`.
+- Balances: RPC `booking_balances()` (no args) filtered by `account_id` (+ `booking_id` / `property_id`). Month stats: RPC `booking_month_stats({ p_month: "YYYY-MM-01" })`.
+- Joins (property name) via follow-up queries; fallback "Unknown property".
+
+## Validation schemas
+### `@/lib/validations/booking`
+`bookingStatusSchema`, `BookingStatus`, `BOOKING_STATUS_LABELS`, `bookingViewSchema`, `BookingView`, `BOOKING_VIEW_LABELS`, `Booking`, `nightsBetween(checkIn, checkOut): number | null` (pure, UTC math), `bookingFormSchema` (`property_id`, `guest_name`, `guest_email?`, `guest_phone?`, `check_in`, `check_out` (refine > check_in, path `check_out`), `nightly_rate`, `total?`, `guest_count?` default 1 (1-50), `status?` default "confirmed", `notes?`), `BookingFormInput`, `BookingFormValues`; types `BookingListItem`, `CalendarDay`, `PropertyMonthStats`, `PropertyCalendar`, `UpcomingCheckIn`, `BookingSummary`.
+### `@/lib/validations/booking-payment`
+`bookingPaymentKindSchema`, `BookingPaymentKind`, `BOOKING_PAYMENT_KIND_LABELS`, `bookingPaymentFormSchema` (`amount`, `paid_on`, `kind` default "payment", `method`, `note?`), `BookingPaymentFormInput`, `BookingPaymentFormValues`, `BookingPayment`.
+
+## Server Actions
+### `@/actions/bookings` (mutations revalidate `/bookings`, `/bookings/${id}`, `/dashboard`, `/properties/${property_id}/calendar` for old and new property)
+| Action | Signature | Errors |
+|---|---|---|
+| `listBookings` | `(view?: BookingView) => ActionResult<BookingListItem[]>` (default/invalid view = upcoming; upcoming: confirmed, check_out > today, check_in asc; past: confirmed, check_out <= today, check_in desc; cancelled: check_in desc) | |
+| `getBooking` | `(id) => ActionResult<BookingListItem>` | "Booking not found" |
+| `createBooking` | `(input: BookingFormInput) => ActionResult<Booking>` | "Please fix the highlighted fields" + fieldErrors; 23P01 "These dates overlap another booking for this property. (The check-out day can be the next guest's check-in day.)" (+ fieldErrors.check_in); BK001 "Bookings can only be added to short-term rental properties." (+ fieldErrors.property_id); 23503 "Choose a property from this account." (+ fieldErrors.property_id); 23514 "Please fix the highlighted fields" |
+| `updateBooking` | `(id, input) => ActionResult<Booking>` | same as create + "Booking not found" |
+| `deleteBooking` | `(id) => ActionResult<Booking>` | owners only: "Only an account owner can delete bookings" (role checked first; also when RLS filters the delete). Cascades payments (audited) |
+| `getPropertyCalendar` | `(propertyId, month?) => ActionResult<PropertyCalendar>` (invalid month => current UTC month; bookings = confirmed overlapping the month) | "Property not found"; "Calendars are only available for short-term rental properties." |
+| `getBookingSummary` | `() => ActionResult<BookingSummary>` (short-term, non-sold properties; current UTC month; check-ins within 7 days; outstanding = confirmed bookings with balance due) | |
+
+### `@/actions/booking-payments` (revalidates `/bookings/${bookingId}`, `/bookings`, `/dashboard`)
+| Action | Signature | Errors |
+|---|---|---|
+| `listBookingPayments` | `(bookingId) => ActionResult<BookingPayment[]>` (paid_on desc, created_at desc) | "Booking not found" |
+| `createBookingPayment` | `(bookingId, input: BookingPaymentFormInput) => ActionResult<BookingPayment>` | "Booking not found", validation |
+| `updateBookingPayment` | `(id, input) => ActionResult<BookingPayment>` | "Payment not found", validation. Edits audited by DB trigger (`edited_at`/`edited_by`) |
+| `deleteBookingPayment` | `(id) => ActionResult<BookingPayment>` | "Only an account owner can delete payments" (invalid id: "Payment not found") |

@@ -1,0 +1,329 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Controller, useForm, useWatch, type FieldPath } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { formatCents } from "@/lib/format";
+import {
+  BOOKING_STATUS_LABELS,
+  bookingFormSchema,
+  bookingStatusSchema,
+  nightsBetween,
+  type Booking,
+  type BookingFormInput,
+  type BookingFormValues,
+} from "@/lib/validations/booking";
+import { dollarsToCents } from "@/lib/validations/money";
+import type { ActionResult } from "@/lib/validations/result";
+
+type BookingFormProps = {
+  action: (input: BookingFormInput) => Promise<ActionResult<Booking>>;
+  properties: Array<{ id: string; name: string }>;
+  booking?: Booking;
+  defaultPropertyId?: string;
+  defaultCheckIn?: string;
+};
+
+const FIELD_NAMES: ReadonlyArray<FieldPath<BookingFormInput>> = [
+  "property_id",
+  "guest_name",
+  "guest_email",
+  "guest_phone",
+  "check_in",
+  "check_out",
+  "nightly_rate",
+  "total",
+  "guest_count",
+  "status",
+  "notes",
+];
+
+const STATUS_ITEMS = bookingStatusSchema.options.map((value) => ({
+  value,
+  label: BOOKING_STATUS_LABELS[value],
+}));
+
+function centsToDollars(cents: number): string {
+  return (cents / 100).toFixed(2);
+}
+
+function asText(value: unknown): string {
+  return typeof value === "string" || typeof value === "number" ? String(value) : "";
+}
+
+export function BookingForm({
+  action,
+  properties,
+  booking,
+  defaultPropertyId,
+  defaultCheckIn,
+}: BookingFormProps) {
+  const router = useRouter();
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const propertyItems = properties.map((p) => ({ value: p.id, label: p.name }));
+
+  const initialPropertyId =
+    booking?.property_id ??
+    (defaultPropertyId && properties.some((p) => p.id === defaultPropertyId)
+      ? defaultPropertyId
+      : undefined);
+
+  const {
+    register,
+    control,
+    handleSubmit,
+    getValues,
+    setError,
+    setValue,
+    formState: { errors, isSubmitting },
+  } = useForm<BookingFormInput, unknown, BookingFormValues>({
+    resolver: zodResolver(bookingFormSchema),
+    defaultValues: {
+      property_id: initialPropertyId,
+      guest_name: booking?.guest_name ?? "",
+      guest_email: booking?.guest_email ?? "",
+      guest_phone: booking?.guest_phone ?? "",
+      check_in: booking?.check_in ?? defaultCheckIn ?? "",
+      check_out: booking?.check_out ?? "",
+      nightly_rate: booking ? centsToDollars(booking.nightly_rate_cents) : "",
+      total: booking ? centsToDollars(booking.total_cents) : "",
+      guest_count: booking?.guest_count?.toString() ?? "1",
+      status: booking?.status ?? "confirmed",
+      notes: booking?.notes ?? "",
+    },
+  });
+
+  const [watchCheckIn, watchCheckOut, watchRate, watchTotal] = useWatch({
+    control,
+    name: ["check_in", "check_out", "nightly_rate", "total"],
+  });
+
+  // Display-only preview. Never sent to the server.
+  const previewText = (() => {
+    const nights = nightsBetween(asText(watchCheckIn), asText(watchCheckOut));
+    if (nights === null) return null;
+    const rateText = asText(watchRate);
+    if (rateText.trim() === "") return null;
+    const rate = dollarsToCents(rateText);
+    if (!rate.ok || rate.cents <= 0) return null;
+    const computed = nights * rate.cents;
+    const label = `${nights} night${nights === 1 ? "" : "s"} × ${formatCents(rate.cents)} = ${formatCents(computed)}`;
+    const totalText = asText(watchTotal);
+    if (totalText.trim() !== "") {
+      const total = dollarsToCents(totalText);
+      if (total.ok) return `${label}. Total entered: ${formatCents(total.cents)}`;
+    }
+    return label;
+  })();
+
+  const fieldError = (name: FieldPath<BookingFormInput>): string | undefined => {
+    const message = errors[name]?.message;
+    return typeof message === "string" ? message : undefined;
+  };
+
+  const inputProps = (name: FieldPath<BookingFormInput>) => ({
+    id: name,
+    "aria-invalid": errors[name] ? true : undefined,
+    "aria-describedby": errors[name] ? `${name}-error` : undefined,
+  });
+
+  // handleSubmit validates client-side; the action re-parses RAW dollar input itself,
+  // so send getValues() (dollars), not the parsed cents output.
+  const onSubmit = async () => {
+    setFormError(null);
+    const result = await action(getValues());
+    if (!result.ok) {
+      let mapped = false;
+      if (result.fieldErrors) {
+        for (const [key, messages] of Object.entries(result.fieldErrors)) {
+          const name = FIELD_NAMES.find((n) => n === key);
+          if (name && messages[0]) {
+            setError(name, { type: "server", message: messages[0] });
+            mapped = true;
+          }
+        }
+      }
+      setFormError(result.error);
+      if (!mapped) toast.error(result.error);
+      return;
+    }
+    toast.success(booking ? "Booking updated" : "Booking created");
+    router.push(booking ? `/bookings/${booking.id}` : "/bookings");
+    router.refresh();
+  };
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-5">
+      {formError ? (
+        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {formError}
+        </p>
+      ) : null}
+
+      <FormField id="property_id" label="Property" error={fieldError("property_id")}>
+        <Controller
+          control={control}
+          name="property_id"
+          render={({ field }) => (
+            <Select
+              items={propertyItems}
+              value={field.value ?? null}
+              onValueChange={(value) => field.onChange(value ?? undefined)}
+            >
+              <SelectTrigger {...inputProps("property_id")} className="w-full" onBlur={field.onBlur}>
+                <SelectValue placeholder="Select a property" />
+              </SelectTrigger>
+              <SelectContent>
+                {propertyItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        />
+        {properties.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No short-term rental properties available.{" "}
+            <Link
+              href="/properties/new"
+              className="font-medium text-foreground underline underline-offset-4"
+            >
+              Add a property
+            </Link>
+          </p>
+        ) : null}
+      </FormField>
+
+      <FormField id="guest_name" label="Guest name" error={fieldError("guest_name")}>
+        <Input {...register("guest_name")} {...inputProps("guest_name")} autoComplete="off" />
+      </FormField>
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <FormField id="guest_email" label="Guest email (optional)" error={fieldError("guest_email")}>
+          <Input {...register("guest_email")} {...inputProps("guest_email")} type="email" />
+        </FormField>
+        <FormField id="guest_phone" label="Guest phone (optional)" error={fieldError("guest_phone")}>
+          <Input {...register("guest_phone")} {...inputProps("guest_phone")} type="tel" />
+        </FormField>
+      </div>
+
+      <div className="grid gap-5 sm:grid-cols-3">
+        <FormField id="check_in" label="Check-in" error={fieldError("check_in")}>
+          <Input {...register("check_in")} {...inputProps("check_in")} type="date" />
+        </FormField>
+        <FormField id="check_out" label="Check-out" error={fieldError("check_out")}>
+          <Input {...register("check_out")} {...inputProps("check_out")} type="date" />
+        </FormField>
+        <FormField id="guest_count" label="Guests (1-50)" error={fieldError("guest_count")}>
+          <Input
+            {...register("guest_count")}
+            {...inputProps("guest_count")}
+            inputMode="numeric"
+            placeholder="1"
+          />
+        </FormField>
+      </div>
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <FormField id="nightly_rate" label="Nightly rate (USD)" error={fieldError("nightly_rate")}>
+          <Input
+            {...register("nightly_rate")}
+            {...inputProps("nightly_rate")}
+            inputMode="decimal"
+            placeholder="0.00"
+          />
+        </FormField>
+        <FormField id="total" label="Total (USD, optional)" error={fieldError("total")}>
+          <Input
+            {...register("total")}
+            {...inputProps("total")}
+            inputMode="decimal"
+            placeholder="0.00"
+            aria-describedby={errors.total ? "total-error" : "total-hint"}
+          />
+          <p id="total-hint" className="text-sm text-muted-foreground">
+            Leave blank to use nights × nightly rate
+          </p>
+          {booking ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="w-fit"
+              onClick={() => setValue("total", "", { shouldDirty: true, shouldValidate: true })}
+            >
+              Use nights × rate
+            </Button>
+          ) : null}
+        </FormField>
+      </div>
+
+      <p aria-live="polite" className="text-sm text-muted-foreground">
+        {previewText ? `Preview: ${previewText}` : "Enter dates and a nightly rate to preview the total."}
+      </p>
+
+      <FormField id="status" label="Status" error={fieldError("status")}>
+        <Controller
+          control={control}
+          name="status"
+          render={({ field }) => (
+            <Select
+              items={STATUS_ITEMS}
+              value={field.value ?? null}
+              onValueChange={(value) => field.onChange(value ?? undefined)}
+            >
+              <SelectTrigger {...inputProps("status")} className="w-full" onBlur={field.onBlur}>
+                <SelectValue placeholder="Select a status" />
+              </SelectTrigger>
+              <SelectContent>
+                {STATUS_ITEMS.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        />
+      </FormField>
+
+      <FormField id="notes" label="Notes (optional)" error={fieldError("notes")}>
+        <Textarea
+          {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
+          {...inputProps("notes")}
+          rows={4}
+        />
+      </FormField>
+
+      <div className="flex gap-3">
+        <Button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? "Saving..." : booking ? "Save changes" : "Create booking"}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => router.push(booking ? `/bookings/${booking.id}` : "/bookings")}
+        >
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}

@@ -421,6 +421,174 @@ export type Database = {
         }
         Relationships: []
       }
+      bookings: {
+        Row: {
+          id: string
+          account_id: string
+          property_id: string
+          guest_name: string
+          guest_email: string | null
+          guest_phone: string | null
+          check_in: string
+          check_out: string
+          nightly_rate_cents: number
+          total_cents: number
+          guest_count: number
+          status: Database['public']['Enums']['booking_status']
+          notes: string | null
+          created_by: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          account_id: string
+          property_id: string
+          guest_name: string
+          guest_email?: string | null
+          guest_phone?: string | null
+          check_in: string
+          check_out: string
+          nightly_rate_cents: number
+          total_cents: number
+          guest_count?: number
+          status?: Database['public']['Enums']['booking_status']
+          notes?: string | null
+          created_by: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          account_id?: string
+          property_id?: string
+          guest_name?: string
+          guest_email?: string | null
+          guest_phone?: string | null
+          check_in?: string
+          check_out?: string
+          nightly_rate_cents?: number
+          total_cents?: number
+          guest_count?: number
+          status?: Database['public']['Enums']['booking_status']
+          notes?: string | null
+          created_by?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'bookings_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'bookings_property_id_fkey'
+            columns: ['property_id', 'account_id']
+            isOneToOne: false
+            referencedRelation: 'properties'
+            referencedColumns: ['id', 'account_id']
+          },
+        ]
+      }
+      booking_payments: {
+        Row: {
+          id: string
+          account_id: string
+          booking_id: string
+          amount_cents: number
+          paid_on: string
+          kind: Database['public']['Enums']['booking_payment_kind']
+          method: Database['public']['Enums']['payment_method']
+          note: string | null
+          created_by: string
+          edited_at: string | null
+          edited_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          account_id: string
+          booking_id: string
+          amount_cents: number
+          paid_on: string
+          kind?: Database['public']['Enums']['booking_payment_kind']
+          method: Database['public']['Enums']['payment_method']
+          note?: string | null
+          created_by: string
+          edited_at?: string | null
+          edited_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          account_id?: string
+          booking_id?: string
+          amount_cents?: number
+          paid_on?: string
+          kind?: Database['public']['Enums']['booking_payment_kind']
+          method?: Database['public']['Enums']['payment_method']
+          note?: string | null
+          created_by?: string
+          edited_at?: string | null
+          edited_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'booking_payments_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'booking_payments_booking_id_fkey'
+            columns: ['booking_id', 'account_id']
+            isOneToOne: false
+            referencedRelation: 'bookings'
+            referencedColumns: ['id', 'account_id']
+          },
+        ]
+      }
+      booking_payment_audit: {
+        Row: {
+          id: string
+          account_id: string
+          payment_id: string
+          booking_id: string
+          action: string
+          old_row: Json
+          changed_by: string | null
+          changed_at: string
+        }
+        Insert: {
+          id?: string
+          account_id: string
+          payment_id: string
+          booking_id: string
+          action: string
+          old_row: Json
+          changed_by?: string | null
+          changed_at?: string
+        }
+        Update: {
+          id?: string
+          account_id?: string
+          payment_id?: string
+          booking_id?: string
+          action?: string
+          old_row?: Json
+          changed_by?: string | null
+          changed_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -470,6 +638,36 @@ export type Database = {
           next_due_date: string | null
         }[]
       }
+      booking_balances: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          booking_id: string
+          account_id: string
+          property_id: string
+          status: Database['public']['Enums']['booking_status']
+          check_in: string
+          check_out: string
+          nights: number
+          total_cents: number
+          received_cents: number
+          refunded_cents: number
+          paid_cents: number
+          balance_due_cents: number
+        }[]
+      }
+      booking_month_stats: {
+        Args: {
+          p_month: string
+        }
+        Returns: {
+          property_id: string
+          account_id: string
+          month_start: string
+          days_in_month: number
+          nights_booked: number
+          revenue_cents: number
+        }[]
+      }
     }
     Enums: {
       account_role: 'owner' | 'member'
@@ -478,6 +676,8 @@ export type Database = {
       property_status: 'active' | 'vacant' | 'under_renovation' | 'sold'
       lease_status: 'upcoming' | 'active' | 'ended'
       payment_method: 'cash' | 'check' | 'transfer' | 'other'
+      booking_status: 'confirmed' | 'cancelled'
+      booking_payment_kind: 'deposit' | 'payment' | 'refund'
     }
     CompositeTypes: {
       [_ in never]: never
@@ -508,6 +708,8 @@ export const Constants = {
       property_status: ['active', 'vacant', 'under_renovation', 'sold'],
       lease_status: ['upcoming', 'active', 'ended'],
       payment_method: ['cash', 'check', 'transfer', 'other'],
+      booking_status: ['confirmed', 'cancelled'],
+      booking_payment_kind: ['deposit', 'payment', 'refund'],
     },
   },
 } as const

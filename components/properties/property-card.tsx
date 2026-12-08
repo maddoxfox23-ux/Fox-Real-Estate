@@ -52,13 +52,24 @@ export function PropertyCard({
             </p>
           )
         ) : null}
-        <Link
-          href={`/properties/${property.id}/edit`}
-          className={buttonVariants({ variant: "outline", size: "sm", className: "w-fit" })}
-          aria-label={`Edit ${property.name}`}
-        >
-          Edit
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href={`/properties/${property.id}/edit`}
+            className={buttonVariants({ variant: "outline", size: "sm", className: "w-fit" })}
+            aria-label={`Edit ${property.name}`}
+          >
+            Edit
+          </Link>
+          {property.property_type === "short_term_rental" ? (
+            <Link
+              href={`/properties/${property.id}/calendar`}
+              className={buttonVariants({ variant: "outline", size: "sm", className: "w-fit" })}
+              aria-label={`View calendar for ${property.name}`}
+            >
+              View calendar
+            </Link>
+          ) : null}
+        </div>
       </CardContent>
     </Card>
   );

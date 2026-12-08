@@ -1,0 +1,34 @@
+{
+  "agent": "frontend-dev",
+  "phase": "phase-3",
+  "status": "DONE",
+  "artifacts": [
+    "app/(pages)/bookings/page.tsx",
+    "app/(pages)/bookings/new/page.tsx",
+    "app/(pages)/bookings/[id]/page.tsx",
+    "app/(pages)/bookings/[id]/edit/page.tsx",
+    "app/(pages)/properties/[id]/calendar/page.tsx",
+    "app/(pages)/dashboard/page.tsx",
+    "components/bookings/booking-form.tsx",
+    "components/bookings/booking-status-badge.tsx",
+    "components/bookings/delete-booking-button.tsx",
+    "components/bookings/booking-view-tabs.tsx",
+    "components/bookings/booking-calendar.tsx",
+    "components/booking-payments/booking-payment-form.tsx",
+    "components/booking-payments/booking-payment-history.tsx",
+    "components/booking-payments/delete-booking-payment-button.tsx",
+    "components/dashboard/bookings-summary.tsx",
+    "components/properties/property-card.tsx",
+    "components/nav/app-nav.tsx"
+  ],
+  "compiler_verified": false,
+  "deviations": [],
+  "notes": [
+    "No shell available: tsc/lint/build were NOT run. Nothing is compiler-verified.",
+    "Forms submit getValues() raw values; previews use dollarsToCents/nightsBetween for display only.",
+    "BookingPaymentForm defaults paid_on to the browser-local date inside useEffect (client only).",
+    "Calendar cells: booked = 2px border + striped background + 'Booked'/'Check-in' text; today = aria-current=date + ring + 'Today' text.",
+    "Edit-booking page keeps the booking's current property selectable even if no longer eligible (mirrors lease edit).",
+    "Imports assume backend-dev exports exactly the interface names (bookingFormSchema, bookingStatusSchema, bookingViewSchema, nightsBetween, BOOKING_*_LABELS, bookingPaymentFormSchema, bookingPaymentKindSchema, BOOKING_PAYMENT_KIND_LABELS, types) and that BookingPaymentFormInput.kind accepts undefined default. PAYMENT_METHOD_LABELS/paymentMethodSchema come from existing lib/validations/payment."
+  ]
+}

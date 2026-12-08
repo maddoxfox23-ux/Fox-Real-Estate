@@ -1,0 +1,19 @@
+{
+  "agent": "database-dev",
+  "phase": "phase-3",
+  "status": "DONE",
+  "artifacts": [
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\supabase\\migrations\\20261210000001_phase3_bookings.sql",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\supabase\\tests\\03_phase3_bookings.test.sql",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\src\\types\\supabase.ts"
+  ],
+  "sql_file_for_user": "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\supabase\\migrations\\20261210000001_phase3_bookings.sql",
+  "tests_run": false,
+  "compiler_verified": false,
+  "deviations": [],
+  "notes": [
+    "No shell was available and no supabase CLI, SQL or tsc commands were run. Nothing was executed or verified; files were only written.",
+    "pgTAP test file plan(55) was counted by hand: 3 cross-account reads, 3 cross-account inserts, 6 cross-account update/delete, 2 composite FK, 5 overlap, 1 BK001, 3 check constraints, 8 booking_balances, 10 booking_month_stats, 10 member (payments, audit, bookings, delete denied), 4 owner deletes.",
+    "Types were hand-edited in src/types/supabase.ts: tables bookings, booking_payments, booking_payment_audit, functions booking_balances and booking_month_stats, enums and Constants for booking_status and booking_payment_kind."
+  ]
+}

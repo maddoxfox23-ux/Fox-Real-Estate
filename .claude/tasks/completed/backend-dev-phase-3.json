@@ -1,0 +1,23 @@
+{
+  "agent": "backend-dev",
+  "phase": "phase-3",
+  "status": "DONE",
+  "artifacts": [
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\lib\\validations\\booking.ts",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\lib\\validations\\booking-payment.ts",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\lib\\validations\\money.ts",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\actions\\bookings.ts",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\actions\\booking-payments.ts",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\actions\\properties.ts",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\.claude\\tasks\\completed\\api-contract.md"
+  ],
+  "compiler_verified": false,
+  "deviations": [],
+  "notes": [
+    "No shell was available; tsc, lint and build were NOT run. Nothing was compiled or tested.",
+    "money.ts: additive export optionalNullableCentsSchema only.",
+    "getPropertyCalendar.bookings contains confirmed bookings only (cancelled are non-calendar per interface).",
+    "getBookingSummary.availableNights = shortTermPropertyCount * days in current UTC month; revenue/nights sum only non-sold short-term properties.",
+    "updateBooking does a pre-read of the booking's property_id to revalidate the old property calendar."
+  ]
+}

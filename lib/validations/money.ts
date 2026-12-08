@@ -65,6 +65,21 @@ export const optionalCentsSchema = z
     return result.cents;
   });
 
+/** Optional dollars ("" / null / undefined -> null), otherwise integer cents >= 0. Additive (Phase 3). */
+export const optionalNullableCentsSchema = z
+  .union([z.string(), z.number(), z.null()])
+  .optional()
+  .transform((value, ctx): number | null => {
+    if (value === undefined || value === null) return null;
+    if (typeof value === "string" && value.trim() === "") return null;
+    const result = dollarsToCents(value);
+    if (!result.ok) {
+      ctx.issues.push({ code: "custom", message: result.message, input: value } satisfies Issue);
+      return z.NEVER;
+    }
+    return result.cents;
+  });
+
 export function isValidIsoDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [y, m, d] = value.split("-").map(Number);
