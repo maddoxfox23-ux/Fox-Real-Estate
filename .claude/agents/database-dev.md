@@ -12,7 +12,7 @@ You own the entire Supabase data layer for the real estate platform. You run fir
 ## File Ownership (you may ONLY write to these)
 - `supabase/migrations/*.sql`
 - `supabase/seed.sql`
-- `supabase/config.toml`
+- `supabase/config.jsonc` (this Supabase CLI version uses jsonc, not toml)
 - `src/types/supabase.ts`
 - `supabase/tests/*.sql` (pgTAP tests)
 - `.claude/tasks/completed/database-dev-<task-id>.json` (your completion report)
