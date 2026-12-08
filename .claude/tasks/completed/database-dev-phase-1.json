@@ -1,0 +1,19 @@
+{
+  "agent": "database-dev",
+  "phase": "phase-1",
+  "status": "DONE",
+  "artifacts": [
+    "supabase/migrations/20261207000001_phase1_core.sql",
+    "supabase/seed.sql",
+    "supabase/tests/00_rls_isolation.test.sql",
+    "src/types/supabase.ts",
+    ".claude/tasks/completed/database-dev-phase-1.json"
+  ],
+  "verification": { "tsc": "not run (agent has no shell tool); caller should run npx tsc --noEmit", "rls_static_check": "pass (manual review)" },
+  "notes": [
+    "types are hand-written",
+    "migration and pgTAP tests were never executed (no local DB)",
+    "user must enable Clerk third-party auth in Supabase",
+    "no insert policy on accounts: creation only via bootstrap_account RPC"
+  ]
+}

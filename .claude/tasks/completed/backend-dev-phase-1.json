@@ -1,0 +1,30 @@
+{
+  "agent": "backend-dev",
+  "phase": "phase-1",
+  "status": "DONE",
+  "artifacts": [
+    "middleware.ts",
+    "lib/supabase/server.ts",
+    "lib/validations/property.ts",
+    "lib/validations/account.ts",
+    "lib/validations/result.ts",
+    "actions/accounts.ts",
+    "actions/invites.ts",
+    "actions/properties.ts",
+    ".claude/tasks/completed/api-contract.md",
+    ".claude/tasks/completed/backend-dev-phase-1.json"
+  ],
+  "verification": {
+    "tsc": "not run (agent has no shell tool); caller should run npx tsc --noEmit",
+    "lint": "not run (agent has no shell tool); caller should run npm run lint"
+  },
+  "notes": [
+    "No shell available: tsc and lint were NOT executed. Code was written against the hand-written src/types/supabase.ts and Zod v4 APIs but is unverified by the compiler.",
+    "Possible tsc risk spots: Zod v4 transform ctx.issues.push shape in lib/validations/property.ts; the structural type of issue.path (PropertyKey[]) in fieldErrorsFrom helpers.",
+    "Account 'no sold' summary: sold properties excluded from totals, count and countByType.",
+    "A user who accepts an invite while owning their own account keeps the earliest membership as the active account (no account switching in Phase 1).",
+    "ensureAccount passes empty string for email/full name if Clerk has none (RPC args are non-null in the generated types).",
+    "Helper functions (friendlyError, fieldErrorsFrom) are duplicated per action file because 'use server' files may only export async functions.",
+    "No app/api route handlers created, per task."
+  ]
+}

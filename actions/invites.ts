@@ -1,0 +1,148 @@
+"use server";
+
+import { auth } from "@clerk/nextjs/server";
+import { revalidatePath } from "next/cache";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getCurrentAccount } from "@/actions/accounts";
+import {
+  acceptInviteSchema,
+  inviteSchema,
+  type AcceptInviteInput,
+  type InviteInput,
+} from "@/lib/validations/account";
+import type { Tables } from "@/src/types/supabase";
+import type { ActionResult } from "@/lib/validations/result";
+
+type Invite = Tables<"account_invites">;
+
+const GENERIC_ERROR = "Something went wrong. Please try again.";
+
+function friendlyError(context: string, error: { code?: string; message?: string }): string {
+  console.error(`[actions/invites:${context}]`, error);
+  if (error.code === "42501") return "Only an account owner can manage invites";
+  if (error.code === "23505") return "A pending invite for this email already exists";
+  if (error.code === "P0002") return "Invite not found or no longer valid";
+  return GENERIC_ERROR;
+}
+
+function fieldErrorsFrom(
+  issues: ReadonlyArray<{ path: PropertyKey[]; message: string }>,
+): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const issue of issues) {
+    const key = String(issue.path[0] ?? "form");
+    (out[key] ??= []).push(issue.message);
+  }
+  return out;
+}
+
+export async function createInvite(input: InviteInput): Promise<ActionResult<Invite>> {
+  const { userId } = await auth();
+  if (!userId) return { ok: false, error: "Not signed in" };
+
+  const parsed = inviteSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: "Invalid invite",
+      fieldErrors: fieldErrorsFrom(parsed.error.issues),
+    };
+  }
+
+  try {
+    const current = await getCurrentAccount();
+    if (!current.ok) return current;
+    if (current.data.role !== "owner") {
+      return { ok: false, error: "Only an account owner can manage invites" };
+    }
+
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase
+      .from("account_invites")
+      .insert({
+        account_id: current.data.id,
+        email: parsed.data.email,
+        role: parsed.data.role,
+        invited_by: userId,
+      })
+      .select()
+      .single();
+    if (error) return { ok: false, error: friendlyError("createInvite", error) };
+
+    revalidatePath("/account");
+    return { ok: true, data };
+  } catch (error) {
+    console.error("[actions/invites:createInvite]", error);
+    return { ok: false, error: GENERIC_ERROR };
+  }
+}
+
+export async function listInvites(): Promise<ActionResult<Invite[]>> {
+  const { userId } = await auth();
+  if (!userId) return { ok: false, error: "Not signed in" };
+
+  try {
+    const current = await getCurrentAccount();
+    if (!current.ok) return current;
+
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase
+      .from("account_invites")
+      .select()
+      .eq("account_id", current.data.id)
+      .order("created_at", { ascending: false });
+    if (error) return { ok: false, error: friendlyError("listInvites", error) };
+
+    return { ok: true, data };
+  } catch (error) {
+    console.error("[actions/invites:listInvites]", error);
+    return { ok: false, error: GENERIC_ERROR };
+  }
+}
+
+export async function revokeInvite(inviteId: string): Promise<ActionResult<Invite>> {
+  const { userId } = await auth();
+  if (!userId) return { ok: false, error: "Not signed in" };
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase
+      .from("account_invites")
+      .update({ status: "revoked" })
+      .eq("id", inviteId)
+      .eq("status", "pending")
+      .select()
+      .maybeSingle();
+    if (error) return { ok: false, error: friendlyError("revokeInvite", error) };
+    if (!data) return { ok: false, error: "Invite not found or already used" };
+
+    revalidatePath("/account");
+    return { ok: true, data };
+  } catch (error) {
+    console.error("[actions/invites:revokeInvite]", error);
+    return { ok: false, error: GENERIC_ERROR };
+  }
+}
+
+export async function acceptInvite(
+  input: AcceptInviteInput,
+): Promise<ActionResult<{ accountId: string }>> {
+  const { userId } = await auth();
+  if (!userId) return { ok: false, error: "Not signed in" };
+
+  const parsed = acceptInviteSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Invalid invite link" };
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("accept_invite", { p_token: parsed.data.token });
+    if (error || !data) return { ok: false, error: friendlyError("acceptInvite", error ?? {}) };
+
+    revalidatePath("/account");
+    revalidatePath("/dashboard");
+    return { ok: true, data: { accountId: data } };
+  } catch (error) {
+    console.error("[actions/invites:acceptInvite]", error);
+    return { ok: false, error: GENERIC_ERROR };
+  }
+}

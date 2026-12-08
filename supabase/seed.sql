@@ -1,0 +1,1 @@
+-- No seed data for Phase 1. Accounts are created per-user via public.bootstrap_account().

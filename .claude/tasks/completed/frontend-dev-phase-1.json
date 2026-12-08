@@ -1,0 +1,41 @@
+{
+  "agent": "frontend-dev",
+  "phase": "phase-1",
+  "status": "DONE",
+  "artifacts": [
+    "app/layout.tsx",
+    "app/page.tsx",
+    "app/(public)/sign-in/[[...sign-in]]/page.tsx",
+    "app/(public)/sign-up/[[...sign-up]]/page.tsx",
+    "app/(pages)/layout.tsx",
+    "app/(pages)/dashboard/page.tsx",
+    "app/(pages)/dashboard/loading.tsx",
+    "app/(pages)/properties/new/page.tsx",
+    "app/(pages)/properties/[id]/edit/page.tsx",
+    "app/(pages)/account/page.tsx",
+    "app/(pages)/invite/[token]/page.tsx",
+    "components/nav/app-nav.tsx",
+    "components/dashboard/portfolio-summary.tsx",
+    "components/dashboard/empty-state.tsx",
+    "components/properties/property-form.tsx",
+    "components/properties/property-card.tsx",
+    "components/properties/delete-property-button.tsx",
+    "components/account/invite-form.tsx",
+    "components/account/copy-link-button.tsx",
+    "components/account/revoke-invite-button.tsx",
+    "components/account/accept-invite-button.tsx",
+    "lib/format.ts"
+  ],
+  "verification": { "tsc": "fail", "lint": "fail", "build": "fail" },
+  "notes": [
+    "NOT RUN: this agent had no shell tool (only Read/Write/Edit). npx tsc --noEmit, npm run lint and npm run build were NOT executed; the 'fail' values above mean 'unverified', not a known failure. Caller must run all three.",
+    "Grep self-check done by construction only (no grep tool): client files (property-form, delete-property-button, invite-form, copy-link-button, revoke-invite-button, accept-invite-button, app-nav) import only @/lib/validations/*, @/src/types/supabase, ui primitives and ActionResult types; server actions are passed as props from pages. No 'any' written.",
+    "Most likely type-check risks to look at first: react-hook-form generics in property-form.tsx/invite-form.tsx (useForm<Input, unknown, Output> with zodResolver on Zod v4); base-ui Select 'items' + value/onValueChange typing; setValueAs annotations on register().",
+    "Clerk v7: SignedIn/SignedOut are removed exports; landing page uses server auth() instead. ClerkProvider imported from @clerk/nextjs in app/layout.tsx.",
+    "No shadcn asChild: links styled with buttonVariants() on next/link; dialog trigger/close use the render prop.",
+    "Edit page: bound action updateProperty.bind(null, id) is passed to PropertyForm. Any getProperty failure (not just 'not found') calls notFound().",
+    "Contract gap / UX: renameAccount exists but the task did not require a rename UI, so none was built. Invitees with their own account still see their own portfolio (contract note); the account page owner card mentions this limitation.",
+    "Invite page is inside the (pages) group, so it shows the app nav. Invalid (non-UUID) tokens are rejected client-side with a message; server errors from acceptInvite are shown inline.",
+    "Pending invites list filters invite.status === 'pending' client-side from listInvites()."
+  ]
+}

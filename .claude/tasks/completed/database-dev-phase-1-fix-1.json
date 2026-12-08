@@ -1,0 +1,8 @@
+{
+  "agent": "database-dev",
+  "phase": "phase-1",
+  "round": 1,
+  "status": "DONE",
+  "artifacts": ["supabase/tests/00_rls_isolation.test.sql"],
+  "notes": "B1 fixed: lines 28-29 rewritten with top-level WITH (data-modifying CTE) and is() in the outer select. No other invalid constructs found. 20 assertions, plan(20). Not executed (no supabase CLI per instructions)."
+}

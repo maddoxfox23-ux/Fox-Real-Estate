@@ -1,0 +1,35 @@
+{
+  "agent": "step-checker",
+  "phase": "phase-1",
+  "round": 1,
+  "verdict": "PASS",
+  "compiler_verified": false,
+  "checks": {
+    "tsc": "NOT RUN",
+    "lint": "NOT RUN",
+    "build": "NOT RUN",
+    "rls": "pass",
+    "isolation_tests": "pass (static review only, not executed)",
+    "security": "pass",
+    "scope": "pass",
+    "spec_coverage": "pass"
+  },
+  "blocking": [],
+  "resolved": [
+    {
+      "id": "B1",
+      "agent": "database-dev",
+      "file": "supabase/tests/00_rls_isolation.test.sql",
+      "note": "Data-modifying CTEs moved to top level on lines 28-29. plan(20) equals 20 assertions. No other invalid constructs found."
+    }
+  ],
+  "non_blocking": [
+    {"agent":"frontend-dev","file":".claude/tasks/completed/frontend-dev-phase-1.json","note":"verification values 'fail' mean 'not run'; misleading"},
+    {"agent":"backend-dev","file":"lib/supabase/server.ts","note":"Return type SupabaseClient<Database> with the accessToken option may not type-check on supabase-js 2.120; verify with tsc"},
+    {"agent":"database-dev","file":"supabase/migrations/20261207000001_phase1_core.sql","note":"accept_invite does not verify the accepting user's email matches the invite email; the token is a bearer secret"},
+    {"agent":"backend-dev","file":"actions/properties.ts","note":"listProperties/getPortfolioSummary read all RLS-visible accounts while createProperty writes to the earliest account; inconsistent for multi-account users"},
+    {"agent":"frontend-dev","file":"app/(pages)/account/page.tsx","note":"No rename-account UI although renameAccount exists"},
+    {"agent":"backend-dev","file":"package.json","note":"lint script is 'eslint', not 'next lint'; run npm run lint"},
+    {"agent":"step-checker","file":"supabase/tests/00_rls_isolation.test.sql","note":"Not executed anywhere (no supabase CLI, no shell). Run pgTAP, tsc and npm run lint in a real environment before release."}
+  ]
+}
