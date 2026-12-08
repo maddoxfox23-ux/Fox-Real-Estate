@@ -1,0 +1,37 @@
+{
+  "agent": "frontend-dev",
+  "phase": "phase-4",
+  "status": "DONE",
+  "artifacts": [
+    "app/(pages)/expenses/page.tsx",
+    "app/(pages)/expenses/new/page.tsx",
+    "app/(pages)/expenses/[id]/edit/page.tsx",
+    "app/(pages)/expenses/categories/page.tsx",
+    "app/(pages)/reports/page.tsx",
+    "app/(pages)/dashboard/page.tsx",
+    "components/expenses/expense-form.tsx",
+    "components/expenses/expense-filters.tsx",
+    "components/expenses/receipt-section.tsx",
+    "components/expenses/delete-expense-button.tsx",
+    "components/expenses/category-manager.tsx",
+    "components/reports/report-tabs.tsx",
+    "components/reports/period-picker.tsx",
+    "components/reports/property-pnl-view.tsx",
+    "components/reports/portfolio-report-view.tsx",
+    "components/reports/category-bars.tsx",
+    "components/dashboard/income-expense-card.tsx",
+    "components/nav/app-nav.tsx"
+  ],
+  "compiler_verified": false,
+  "deviations": [
+    "Receipt file input in ExpenseForm is shown in create mode only (needs uploadAction prop); in edit mode replace/remove is handled by ReceiptSection.",
+    "Expense list category filter shows archived categories with an '(archived)' suffix in the label."
+  ],
+  "notes": [
+    "No shell available: tsc, lint and build were NOT run.",
+    "Edit page receives ExpenseListItem from getExpense and passes it to ExpenseForm as `expense` (assignable to Expense) and uses receiptFileName for ReceiptSection.",
+    "ExpenseForm date default (today) is set client-side in useEffect, matching booking-payment-form.",
+    "Edited marker on the edit page uses edited_at.slice(0,10) with formatDate (no Date objects).",
+    "PeriodPicker is keyed by period value in reports page so its draft input resets on navigation."
+  ]
+}

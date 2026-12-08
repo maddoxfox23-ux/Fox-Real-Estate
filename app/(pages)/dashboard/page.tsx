@@ -3,7 +3,9 @@ import { ensureAccount } from "@/actions/accounts";
 import { getPortfolioSummary, listProperties } from "@/actions/properties";
 import { getPropertyOccupancy, getRentSummary } from "@/actions/leases";
 import { getBookingSummary } from "@/actions/bookings";
+import { getIncomeExpenseSummary } from "@/actions/reports";
 import { BookingsSummaryCard } from "@/components/dashboard/bookings-summary";
+import { IncomeExpenseCard } from "@/components/dashboard/income-expense-card";
 import { RentSummary } from "@/components/dashboard/rent-summary";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,13 +33,15 @@ export default async function DashboardPage() {
     return <ErrorCard message={account.error} />;
   }
 
-  const [summary, properties, rentSummary, occupancy, bookingSummary] = await Promise.all([
-    getPortfolioSummary(),
-    listProperties(),
-    getRentSummary(),
-    getPropertyOccupancy(),
-    getBookingSummary(),
-  ]);
+  const [summary, properties, rentSummary, occupancy, bookingSummary, incomeExpense] =
+    await Promise.all([
+      getPortfolioSummary(),
+      listProperties(),
+      getRentSummary(),
+      getPropertyOccupancy(),
+      getBookingSummary(),
+      getIncomeExpenseSummary(),
+    ]);
 
   return (
     <div className="grid gap-6">
@@ -56,6 +60,12 @@ export default async function DashboardPage() {
         <BookingsSummaryCard summary={bookingSummary.data} />
       ) : (
         <ErrorCard message={bookingSummary.error} />
+      )}
+
+      {incomeExpense.ok ? (
+        <IncomeExpenseCard summary={incomeExpense.data} />
+      ) : (
+        <ErrorCard message={incomeExpense.error} />
       )}
 
       {properties.ok ? (

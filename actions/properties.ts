@@ -201,7 +201,7 @@ export async function deleteProperty(id: string): Promise<ActionResult<Property>
     if (error) {
       if (error.code === "23503") {
         console.error("[actions/properties:deleteProperty]", error);
-        return { ok: false, error: "This property has leases or bookings. Delete them first." };
+        return { ok: false, error: "This property has leases, bookings or expenses. Delete them first." };
       }
       return { ok: false, error: friendlyError("deleteProperty", error) };
     }

@@ -589,6 +589,150 @@ export type Database = {
         }
         Relationships: []
       }
+      expense_categories: {
+        Row: {
+          id: string
+          account_id: string | null
+          name: string
+          sort_order: number
+          archived_at: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          account_id?: string | null
+          name: string
+          sort_order?: number
+          archived_at?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          account_id?: string | null
+          name?: string
+          sort_order?: number
+          archived_at?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'expense_categories_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      expenses: {
+        Row: {
+          id: string
+          account_id: string
+          property_id: string | null
+          category_id: string
+          amount_cents: number
+          expense_date: string
+          vendor: string | null
+          notes: string | null
+          receipt_path: string | null
+          created_by: string
+          edited_at: string | null
+          edited_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          account_id: string
+          property_id?: string | null
+          category_id: string
+          amount_cents: number
+          expense_date: string
+          vendor?: string | null
+          notes?: string | null
+          receipt_path?: string | null
+          created_by: string
+          edited_at?: string | null
+          edited_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          account_id?: string
+          property_id?: string | null
+          category_id?: string
+          amount_cents?: number
+          expense_date?: string
+          vendor?: string | null
+          notes?: string | null
+          receipt_path?: string | null
+          created_by?: string
+          edited_at?: string | null
+          edited_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'expenses_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'expenses_category_id_fkey'
+            columns: ['category_id']
+            isOneToOne: false
+            referencedRelation: 'expense_categories'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'expenses_property_id_fkey'
+            columns: ['property_id', 'account_id']
+            isOneToOne: false
+            referencedRelation: 'properties'
+            referencedColumns: ['id', 'account_id']
+          },
+        ]
+      }
+      expense_audit: {
+        Row: {
+          id: string
+          account_id: string
+          expense_id: string
+          action: string
+          old_row: Json
+          changed_by: string | null
+          changed_at: string
+        }
+        Insert: {
+          id?: string
+          account_id: string
+          expense_id: string
+          action: string
+          old_row: Json
+          changed_by?: string | null
+          changed_at?: string
+        }
+        Update: {
+          id?: string
+          account_id?: string
+          expense_id?: string
+          action?: string
+          old_row?: Json
+          changed_by?: string | null
+          changed_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -666,6 +810,34 @@ export type Database = {
           days_in_month: number
           nights_booked: number
           revenue_cents: number
+        }[]
+      }
+      report_property_pnl: {
+        Args: {
+          p_from: string
+          p_to: string
+        }
+        Returns: {
+          property_id: string
+          account_id: string
+          rent_income_cents: number
+          booking_income_cents: number
+          income_cents: number
+          expense_cents: number
+          net_cents: number
+        }[]
+      }
+      report_expense_categories: {
+        Args: {
+          p_from: string
+          p_to: string
+        }
+        Returns: {
+          account_id: string
+          property_id: string | null
+          category_id: string
+          expense_cents: number
+          expense_count: number
         }[]
       }
     }

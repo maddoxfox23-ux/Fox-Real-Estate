@@ -1,0 +1,43 @@
+import { createExpenseCategory, listExpenseCategories } from "@/actions/expense-categories";
+import { createExpense, uploadReceipt } from "@/actions/expenses";
+import { listProperties } from "@/actions/properties";
+import { ExpenseForm } from "@/components/expenses/expense-form";
+import { ErrorCard } from "@/components/ui/error-card";
+
+const UUID_SHAPE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+export default async function NewExpensePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ propertyId?: string | string[] }>;
+}) {
+  const { propertyId } = await searchParams;
+  const [properties, categories] = await Promise.all([
+    listProperties(),
+    listExpenseCategories(),
+  ]);
+
+  if (!properties.ok) {
+    return <ErrorCard title="We couldn't load your properties" message={properties.error} />;
+  }
+  if (!categories.ok) {
+    return <ErrorCard title="We couldn't load expense categories" message={categories.error} />;
+  }
+
+  const safePropertyId =
+    typeof propertyId === "string" && UUID_SHAPE.test(propertyId) ? propertyId : undefined;
+
+  return (
+    <div className="mx-auto grid max-w-2xl gap-6">
+      <h1 className="text-2xl font-semibold tracking-tight">Add expense</h1>
+      <ExpenseForm
+        action={createExpense}
+        createCategoryAction={createExpenseCategory}
+        uploadAction={uploadReceipt}
+        properties={properties.data.map((p) => ({ id: p.id, name: p.name }))}
+        categories={categories.data}
+        defaultPropertyId={safePropertyId}
+      />
+    </div>
+  );
+}

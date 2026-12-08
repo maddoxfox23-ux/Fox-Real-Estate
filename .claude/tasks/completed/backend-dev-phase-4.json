@@ -1,0 +1,31 @@
+{
+  "agent": "backend-dev",
+  "phase": "phase-4",
+  "status": "DONE",
+  "artifacts": [
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\lib\\validations\\expense.ts",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\lib\\validations\\report.ts",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\lib\\reports\\csv.ts",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\actions\\expense-categories.ts",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\actions\\expenses.ts",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\actions\\reports.ts",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\actions\\properties.ts",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\app\\api\\expenses\\[id]\\receipt\\route.ts",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\app\\api\\reports\\expenses\\route.ts",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\app\\api\\reports\\pnl\\route.ts",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\app\\api\\reports\\portfolio\\route.ts",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\next.config.ts",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\.claude\\tasks\\completed\\api-contract.md"
+  ],
+  "compiler_verified": false,
+  "deviations": [],
+  "notes": [
+    "No shell was available; tsc, lint and build were NOT run. All code is unverified by a compiler.",
+    "middleware.ts unchanged: matcher already includes \"/(api|trpc)(.*)\".",
+    "resolvePeriod also restricts month values to years 2000-2100 (interface only stated this for YYYY); out-of-range falls back to the current UTC month.",
+    "Additive helper asciiSlug exported from lib/reports/csv.ts (used for the P&L filename).",
+    "Missing propertyId on /api/reports/pnl returns 400 'Property not found'.",
+    "Property names/categories in listExpenses hydration are fetched account-wide (not via .in()) to avoid long URLs with up to 20000 rows.",
+    "Expenses CSV shows 'Portfolio-wide' for property-less rows."
+  ]
+}

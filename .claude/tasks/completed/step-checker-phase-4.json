@@ -1,0 +1,36 @@
+{
+  "agent": "step-checker",
+  "phase": "phase-4",
+  "round": 0,
+  "verdict": "PASS",
+  "compiler_verified": false,
+  "transcribed_by": "senior-manager (step-checker had read-only tools; checklist evidence condensed, verdict and findings unchanged)",
+  "blocking": [],
+  "non_blocking": [
+    { "owner": "backend-dev", "file": "app/api/expenses/[id]/receipt/route.ts, app/api/reports/pnl/route.ts, app/api/reports/portfolio/route.ts", "issue": "No direct Zod import in these GET handlers; inputs are validated downstream (getExpense/getPropertyPnl z.uuid(), resolvePeriod). Non-blocking." },
+    { "owner": "database-dev", "file": "supabase/migrations/20261211000001_phase4_expenses_reports.sql:263-268", "issue": "receipts_delete_members lets any member of the account delete receipt objects via the Storage API (by interface design; isolation intact via first path segment)." },
+    { "owner": "database-dev", "file": "supabase/tests/04_phase4_expenses_reports.test.sql:42-44,151-161", "issue": "storage.objects fixtures insert only (bucket_id, name) and assume local Supabase defaults; unverified, may need adjusting on first run." },
+    { "owner": "backend-dev", "file": "lib/validations/report.ts:64-90", "issue": "Period 2100-12 / 2100 'next' falls back to current month. Harmless." },
+    { "owner": "frontend-dev", "file": "app/(pages)/expenses/[id]/edit/page.tsx:41", "issue": "'Edited' marker shows the UTC date. Cosmetic." },
+    { "owner": "backend-dev", "file": "actions/expenses.ts:465", "issue": "Replacing a receipt with the same file name overwrites the old object before the DB update; if that update fails, no rollback. Unlikely; row stays valid." }
+  ],
+  "checklist": {
+    "1": "pass: migration idempotent; earlier migrations unedited for phase 4.",
+    "2": "pass: RLS on all 3 tables; standard categories read-only; owner-only category update/delete and expense delete; audit select-only; anon revoked; created_by checks.",
+    "3": "pass: composite FK MATCH SIMPLE (null allowed); EX001 security-definer trigger with search_path ''; report functions invoker; receipt_path scope check.",
+    "4": "pass: private bucket, 5 MB, 4 mime types; 4 policies to authenticated, text compare of first segment; insert/update require matching expense; short paths rejected.",
+    "5": "pass: lateral per-source aggregates; worked example hand-traced (P1 net 138000, P2 net 37000, portfolio Jan net 145000, year P1 net 133000, portfolio year 140000).",
+    "6": "pass: plan(82) matches tallied assertions; required cases covered.",
+    "7": "pass: types match migration.",
+    "8": "pass: all actions present with signatures, error strings, revalidation, auth first, account scoping, id validation.",
+    "9": "pass (static): single dollars->cents conversion; Zod v4 and rpc().eq() typing plausible.",
+    "10": "pass: File/size/MIME/magic-byte checks, sanitised filename, server-trusted path, cleanup, 60s signed URL, bodySizeLimit 6mb, no service role.",
+    "11": "pass: RFC 4180, CRLF, BOM, guard on every string cell, money unguarded; routes auth + no-store + safe filenames; matcher covers /api.",
+    "12": "pass: resolvePeriod month lengths/leap years/year wrap/fallback; totals invariant; dashboard ranges.",
+    "13": "pass: all frontend imports resolve to real backend exports with compatible types.",
+    "14": "pass: raw getValues() submit; FormData 'file'; upload-failure toast + edit redirect.",
+    "15": "pass (static): no server imports in client files; no any; params awaited; new Date() only in client useEffect.",
+    "16": "pass: all screens, owner gating, accessibility items present.",
+    "17": "pass (static): scopes respected; no .env*; no new deps; greps not run."
+  }
+}

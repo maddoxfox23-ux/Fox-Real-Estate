@@ -150,7 +150,7 @@ Still all Server Actions (no `app/api/` routes). Every action calls Clerk `auth(
 | `deletePayment` | `(id) => ActionResult<RentPayment>` | "Only an account owner can delete payments" (invalid id: "Payment not found") |
 
 ### `@/actions/properties` (change)
-- `deleteProperty`: 23503 => "This property has leases or bookings. Delete them first." (Phase 3 updated; was "This property has leases. Delete its leases first.")
+- `deleteProperty`: 23503 => "This property has leases or bookings. Delete them first." (Phase 3 updated; was "This property has leases. Delete its leases first.") Phase 4 update: 23503 => "This property has leases, bookings or expenses. Delete them first."
 
 ---
 
@@ -191,3 +191,67 @@ Still all Server Actions. Same conventions as Phase 2 (Clerk `auth()` first, `ac
 | `createBookingPayment` | `(bookingId, input: BookingPaymentFormInput) => ActionResult<BookingPayment>` | "Booking not found", validation |
 | `updateBookingPayment` | `(id, input) => ActionResult<BookingPayment>` | "Payment not found", validation. Edits audited by DB trigger (`edited_at`/`edited_by`) |
 | `deleteBookingPayment` | `(id) => ActionResult<BookingPayment>` | "Only an account owner can delete payments" (invalid id: "Payment not found") |
+
+---
+
+# Phase 4: expenses & reports
+
+Server Actions plus four GET route handlers (receipt redirect and CSV exports). Same conventions as Phases 2-3 (Clerk `auth()` first, `account_id` scoping via `getCurrentAccount()`, inserts set `account_id` + `created_by`, ids validated with `z.uuid()`, no raw DB messages, follow-up queries instead of embeds). Authoritative detail: `.claude/tasks/active/phase-4-interface.md`. No service-role key anywhere; Storage uses the same Clerk-token client.
+
+## Conventions
+- Money: `amount` is DOLLARS on schema input and integer CENTS on output (`positiveCentsSchema`). Clients submit RAW form values; conversion happens once, in `expenseFormSchema`. Actions store `amount_cents: v.amount`.
+- Dates `"YYYY-MM-DD"`. Today = UTC, computed only in actions/route handlers. Report period: `"YYYY-MM"` or `"YYYY"` (2000-2100); invalid/missing => current UTC month. Cash basis: rent by `paid_on`, booking payments by `paid_on` (refunds subtract), expenses by `expense_date`.
+- Standard expense categories are global rows (`account_id` null, read-only). Custom categories belong to one account.
+- `property_id` on an expense is optional; null = portfolio-wide. Sentinel in forms/filters: `PORTFOLIO_WIDE = "portfolio"`.
+
+## Validation / shared modules (client-safe)
+### `@/lib/validations/expense`
+`Expense`, `ExpenseCategory`, `PORTFOLIO_WIDE`, `PORTFOLIO_WIDE_LABEL`, `expenseFormSchema` (`property_id?` ""/null/undefined/"portfolio" -> null else uuid "Choose a property"; `category_id` uuid "Choose a category"; `amount` "Enter an amount"; `expense_date` "Enter the expense date"; `vendor?` <=200; `notes?` <=5000), `ExpenseFormInput`, `ExpenseFormValues`, `categoryFormSchema` (`name` 1-80), `CategoryFormInput`, `ExpenseFilterInput`, `ExpenseFilters`, `parseExpenseFilters` (pure; invalid values dropped; from/to swapped if reversed), `RECEIPT_MAX_BYTES` (5 MB), `RECEIPT_ALLOWED_TYPES`, `RECEIPT_ACCEPT`, `checkReceiptFile` ("Choose a file" / "Receipts must be a PDF, JPG, PNG or WEBP file" / "Receipts must be 5 MB or smaller"), `ExpenseCategoryItem`, `ExpenseListItem`.
+### `@/lib/validations/report`
+`ReportPeriod`, `resolvePeriod(input, todayUtc)` (pure, UTC), `CategoryAmount`, `PnlFigures`, `PropertyPnl`, `PortfolioPropertyRow`, `PortfolioReport`, `IncomeExpenseSummary`.
+### `@/lib/reports/csv` (pure)
+`CsvRaw`, `CsvCell`, `centsToDecimal` (integer math), `moneyCell`, `guardCell`, `toCsv`, plus `asciiSlug` (filename helper).
+
+## Server Actions
+### `@/actions/expense-categories` (revalidates `/expenses`, `/expenses/categories`)
+| Action | Signature | Errors |
+|---|---|---|
+| `listExpenseCategories` | `(opts?: { includeArchived?: boolean }) => ActionResult<ExpenseCategoryItem[]>` (standard by sort_order, then this account's custom by name; archived excluded by default) | |
+| `createExpenseCategory` | `(input: CategoryFormInput) => ActionResult<ExpenseCategoryItem>` (members) | validation "Please fix the highlighted fields"; "A category with this name already exists" (+ fieldErrors.name; case-insensitive vs standard and own custom; also 23505) |
+| `setExpenseCategoryArchived` | `(id, archived) => ActionResult<ExpenseCategoryItem>` | owners only "Only an account owner can change categories" (checked first); "Standard categories can't be changed"; "Category not found" |
+| `deleteExpenseCategory` | `(id) => ActionResult<ExpenseCategoryItem>` | owners only "Only an account owner can delete categories"; "Standard categories can't be deleted"; 23503 "This category is used by expenses. Archive it instead."; "Category not found" |
+
+### `@/actions/expenses` (mutations revalidate `/expenses`, `/expenses/${id}/edit`, `/reports`, `/dashboard`)
+| Action | Signature | Errors |
+|---|---|---|
+| `listExpenses` | `(filters?: ExpenseFilterInput) => ActionResult<ExpenseListItem[]>` (expense_date desc, created_at desc; paged by 1000 up to 20000 rows) | |
+| `getExpense` | `(id) => ActionResult<ExpenseListItem>` | "Expense not found" |
+| `createExpense` | `(input: ExpenseFormInput) => ActionResult<Expense>` | "Please fix the highlighted fields" + fieldErrors; archived category: fieldErrors.category_id "This category is archived. Choose another one."; foreign/unknown category (also EX001): fieldErrors.category_id "Choose a category from this account."; 23503 "Choose a property and category from this account."; 23514 "Please fix the highlighted fields" |
+| `updateExpense` | `(id, input) => ActionResult<Expense>` | same as create (archived check only when the category changes) + "Expense not found". Edits audited by DB trigger (`edited_at`/`edited_by`) |
+| `deleteExpense` | `(id) => ActionResult<Expense>` | owners only "Only an account owner can delete expenses" (role first; also when RLS filters the delete). Receipt object removed afterwards (failures logged only) |
+| `uploadReceipt` | `(expenseId, formData: FormData) => ActionResult<Expense>` (field `"file"`) | "Expense not found"; "Choose a file"; "Receipts must be a PDF, JPG, PNG or WEBP file"; "Receipts must be 5 MB or smaller"; "The file does not look like a valid PDF or image"; "We couldn't upload the receipt. Please try again." |
+| `removeReceipt` | `(expenseId) => ActionResult<Expense>` | "Expense not found"; "This expense has no receipt" |
+
+Upload rules: `instanceof File`; 0 < size <= 5 MB; declared type in the allow-list AND magic bytes match (PDF `%PDF-`, JPEG `FF D8 FF`, PNG 8-byte signature, WEBP `RIFF....WEBP`). Filename: basename only, `[^A-Za-z0-9._-]` -> `_`, repeats collapsed, max 100 chars, extension forced from the type, fallback `receipt.<ext>`. Object path `<account_id>/<expense_id>/<safeName>` in the private `receipts` bucket, upload `upsert: true`; if the DB update fails the new object is removed; a previous object at a different path is removed after success. Server Action body limit raised in `next.config.ts`: `experimental.serverActions.bodySizeLimit = "6mb"` (default is 1 MB).
+
+### `@/actions/reports`
+| Action | Signature | Notes |
+|---|---|---|
+| `getPropertyPnl` | `(propertyId, period?) => ActionResult<PropertyPnl>` | "Property not found". RPCs `report_property_pnl` / `report_expense_categories` filtered by `account_id` + `property_id`; category names via follow-up query |
+| `getPortfolioReport` | `(period?) => ActionResult<PortfolioReport>` | Properties name asc; sold properties only when any figure is non-zero |
+| `getIncomeExpenseSummary` | `() => ActionResult<IncomeExpenseSummary>` | This UTC month (whole month) and Jan 1..today; both include portfolio-wide expenses |
+
+Totals invariant: `totals.netCents === sum(properties[].netCents) - portfolioWideExpenseCents`; `totals.expenseCents = sum(properties[].expenseCents) + portfolioWideExpenseCents`; `totals.incomeCents = sum(properties[].incomeCents)`.
+
+## Route handlers (GET only; `dynamic = "force-dynamic"`; `Cache-Control: no-store`)
+Every handler calls Clerk `auth()` first (401 text/plain "Not signed in"), then the actions above so RLS and active-account scoping apply. Failures are text/plain with the friendly message (400, or 404 for not-found).
+| Route | Query | Response |
+|---|---|---|
+| `GET /api/expenses/[id]/receipt` | none | 302 to a 60-second signed URL; 404 "Receipt not found" |
+| `GET /api/reports/expenses` | `property`, `category`, `from`, `to` | CSV `expenses-<from\|all>-to-<to\|all>.csv`; columns Date, Property ("Portfolio-wide" when none), Category, Vendor, Amount (USD), Notes, Receipt (Yes/No) |
+| `GET /api/reports/pnl` | `propertyId` (required), `period` | CSV `pnl-<property-slug>-<period>.csv`; columns Property, Period (label), Section, Item, Amount (USD); rows Income/Rent, Income/Bookings, Income/Total income, Expenses/<category>..., Expenses/Total expenses, Net/Net profit. Missing propertyId 400, unknown property 404 |
+| `GET /api/reports/portfolio` | `period` | CSV `portfolio-<period>.csv`; columns Section, Name, Rent income (USD), Booking income (USD), Total income (USD), Expenses (USD), Net (USD); rows: "Property" per property, "Portfolio-wide" ("Portfolio-wide expenses": Expenses and Net = -expenses), "Total", then "Expense category" rows (Expenses only) |
+
+CSV format: `Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="..."` (ASCII), UTF-8 BOM, CRLF line endings, RFC 4180 quoting, money as plain decimals (`1250.50`, `-12.00`) via integer math. Formula-injection guard: every plain string cell starting with `=`, `+`, `-`, `@`, TAB or CR is prefixed with `'` (all user text: vendor, notes, property and category names); numbers and `moneyCell` values are never guarded.
+
+Middleware: the existing matcher already includes `"/(api|trpc)(.*)"`, so Clerk `auth()` works in route handlers; unchanged.

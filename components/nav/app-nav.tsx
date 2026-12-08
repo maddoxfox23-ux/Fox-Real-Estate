@@ -12,6 +12,8 @@ const LINKS = [
   { href: "/tenants", label: "Tenants" },
   { href: "/leases", label: "Leases" },
   { href: "/bookings", label: "Bookings" },
+  { href: "/expenses", label: "Expenses" },
+  { href: "/reports", label: "Reports" },
   { href: "/account", label: "Account" },
 ];
 

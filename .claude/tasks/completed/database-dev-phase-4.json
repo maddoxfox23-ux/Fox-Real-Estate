@@ -1,0 +1,21 @@
+{
+  "agent": "database-dev",
+  "phase": "phase-4",
+  "status": "DONE",
+  "artifacts": [
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\supabase\\migrations\\20261211000001_phase4_expenses_reports.sql",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\supabase\\tests\\04_phase4_expenses_reports.test.sql",
+    "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\src\\types\\supabase.ts"
+  ],
+  "sql_file_for_user": "C:\\Users\\maddo\\Desktop\\Claude Real Rstate\\supabase\\migrations\\20261211000001_phase4_expenses_reports.sql",
+  "tests_run": false,
+  "compiler_verified": false,
+  "deviations": [],
+  "notes": [
+    "No shell was available; nothing was executed, compiled or type-checked. SQL, pgTAP and types are hand-written and unverified.",
+    "pgTAP plan(82); assertion count tallied by hand (6+4+6+2+6+17+4+7+5+11+7+7 = 82).",
+    "Direct storage.objects tests are included (insert as user A to own path succeeds, B path and nonexistent expense throw 42501, cross-account select hidden). They assume the authenticated role has insert/select on storage.objects (default on Supabase local) and that fixture inserts (bucket_id, name only) are accepted; unverified.",
+    "Storage policies use (select private.user_account_ids()::text), comparing path segments as text.",
+    "Test fixtures reference leases/rent_payments/bookings columns copied from Phase 2/3 migrations."
+  ]
+}
