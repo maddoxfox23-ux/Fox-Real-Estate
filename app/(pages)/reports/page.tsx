@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { listProperties } from "@/actions/properties";
@@ -22,6 +23,8 @@ type SearchParams = {
 function first(value: string | string[] | undefined): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
+
+export const metadata: Metadata = { title: "Reports" };
 
 export default async function ReportsPage({
   searchParams,

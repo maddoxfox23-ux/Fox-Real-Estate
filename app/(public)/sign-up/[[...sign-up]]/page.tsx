@@ -1,9 +1,13 @@
+import type { Metadata } from "next";
 import { SignUp } from "@clerk/nextjs";
+import { AuthShell, clerkAppearance } from "@/components/auth/auth-shell";
+
+export const metadata: Metadata = { title: "Create account" };
 
 export default function SignUpPage() {
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <SignUp />
-    </main>
+    <AuthShell>
+      <SignUp appearance={clerkAppearance} />
+    </AuthShell>
   );
 }

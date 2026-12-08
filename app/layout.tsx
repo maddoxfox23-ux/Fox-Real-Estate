@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Portfolio",
+  title: { default: "Portfolio", template: "%s | Portfolio" },
   description: "A real estate portfolio manager for tracking properties, values, and team access.",
 };
 

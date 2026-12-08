@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { listTenants } from "@/actions/tenants";
 import { EmptyState, TABLE, TD, TD_ACTIONS, TH, THEAD, TR, TableWrap } from "@/components/layout/data-table";
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { ErrorCard } from "@/components/ui/error-card";
+
+export const metadata: Metadata = { title: "Tenants" };
 
 export default async function TenantsPage() {
   const result = await listTenants();

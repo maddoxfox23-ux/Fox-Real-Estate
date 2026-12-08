@@ -1,0 +1,31 @@
+{
+  "agent": "frontend-dev",
+  "task_id": "redesign-4",
+  "status": "DONE",
+  "summary": "Redesigned landing, auth pages and invite card; added loading skeletons, not-found and error pages, title template, and completed an accessibility pass.",
+  "artifacts": [
+    "app/page.tsx",
+    "app/layout.tsx",
+    "app/not-found.tsx",
+    "app/(pages)/error.tsx",
+    "app/(pages)/invite/[token]/page.tsx",
+    "app/(pages)/tenants/page.tsx",
+    "app/(pages)/tenants/loading.tsx",
+    "app/(pages)/leases/loading.tsx",
+    "app/(pages)/bookings/loading.tsx",
+    "app/(pages)/expenses/loading.tsx",
+    "app/(pages)/reports/page.tsx",
+    "app/(pages)/reports/loading.tsx",
+    "app/(public)/sign-in/[[...sign-in]]/page.tsx",
+    "app/(public)/sign-up/[[...sign-up]]/page.tsx",
+    "components/auth/auth-shell.tsx",
+    "components/layout/list-page-skeleton.tsx"
+  ],
+  "warnings": [
+    "No shell: tsc/lint/build not run.",
+    "Accessibility audit found no changes needed: skip link, aria-current, focus-visible rings and Escape/aria-expanded mobile menu already exist; PageHeader renders the single h1; muted-foreground oklch(0.49 0.02 255) is about 6:1 on background, so globals.css was not changed. 375px overflow was checked by reading code only, not in a browser.",
+    "Page title metadata added only to tenants, reports, sign-in, sign-up and invite; leases, bookings, expenses, dashboard and account were not touched (need the user to confirm) and fall back to the default title.",
+    "Clerk appearance uses hex approximations of the primary blue (#2a4aab) because Clerk variables may not accept oklch.",
+    "Invite page stays inside the (pages) layout, so the app nav still shows around the centered card."
+  ]
+}
