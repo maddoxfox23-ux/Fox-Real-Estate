@@ -7,9 +7,17 @@ export default async function PagesLayout({ children }: { children: React.ReactN
   const accounts = result.ok ? result.data : [];
 
   return (
-    <div className="min-h-screen bg-muted/30">
+    <div className="min-h-screen bg-background">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
+      >
+        Skip to main content
+      </a>
       <AppNav accounts={accounts} switchAccountAction={setActiveAccount} />
-      <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
+      <main id="main-content" tabIndex={-1} className="md:pl-60">
+        <div className="mx-auto max-w-7xl px-4 py-6 outline-none md:px-8 md:py-8">{children}</div>
+      </main>
     </div>
   );
 }

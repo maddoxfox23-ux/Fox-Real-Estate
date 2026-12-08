@@ -11,6 +11,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PortfolioSummary } from "@/components/dashboard/portfolio-summary";
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { PageHeader } from "@/components/layout/page-header";
 import { PropertyCard } from "@/components/properties/property-card";
 
 function ErrorCard({ message }: { message: string }) {
@@ -45,12 +46,14 @@ export default async function DashboardPage() {
 
   return (
     <div className="grid gap-6">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-        <Link href="/properties/new" className={buttonVariants()}>
-          Add property
-        </Link>
-      </div>
+      <PageHeader
+        title="Dashboard"
+        actions={
+          <Link href="/properties/new" className={buttonVariants()}>
+            Add property
+          </Link>
+        }
+      />
 
       {summary.ok ? <PortfolioSummary summary={summary.data} /> : <ErrorCard message={summary.error} />}
 

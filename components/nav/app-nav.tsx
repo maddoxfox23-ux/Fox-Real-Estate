@@ -1,20 +1,32 @@
 "use client";
 
-import type { ComponentProps } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import Link from "next/link";
-import { AccountSwitcher, type SwitcherAccount } from "@/components/nav/account-switcher";
 import { usePathname } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
+import {
+  BarChart3,
+  CalendarDays,
+  FileText,
+  LayoutDashboard,
+  MenuIcon,
+  Receipt,
+  Settings,
+  Users,
+  XIcon,
+  type LucideIcon,
+} from "lucide-react";
+import { AccountSwitcher, type SwitcherAccount } from "@/components/nav/account-switcher";
 import { cn } from "@/lib/utils";
 
-const LINKS = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/tenants", label: "Tenants" },
-  { href: "/leases", label: "Leases" },
-  { href: "/bookings", label: "Bookings" },
-  { href: "/expenses", label: "Expenses" },
-  { href: "/reports", label: "Reports" },
-  { href: "/account", label: "Account" },
+const LINKS: { href: string; label: string; icon: LucideIcon }[] = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/tenants", label: "Tenants", icon: Users },
+  { href: "/leases", label: "Leases", icon: FileText },
+  { href: "/bookings", label: "Bookings", icon: CalendarDays },
+  { href: "/expenses", label: "Expenses", icon: Receipt },
+  { href: "/reports", label: "Reports", icon: BarChart3 },
+  { href: "/account", label: "Account", icon: Settings },
 ];
 
 type AppNavProps = {
@@ -22,45 +34,137 @@ type AppNavProps = {
   switchAccountAction?: ComponentProps<typeof AccountSwitcher>["action"];
 };
 
+function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
+  return (
+    <ul className="grid gap-1">
+      {LINKS.map((link) => {
+        const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
+        const Icon = link.icon;
+        return (
+          <li key={link.href}>
+            <Link
+              href={link.href}
+              aria-current={active ? "page" : undefined}
+              onClick={onNavigate}
+              className={cn(
+                "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                active
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              <Icon className="size-4 shrink-0" aria-hidden="true" />
+              {link.label}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function AppNav({ accounts = [], switchAccountAction }: AppNavProps) {
   const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // Close the mobile menu after any navigation.
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
+  // Escape closes the menu and returns focus to the toggle button.
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open]);
+
+  // Move focus into the panel when it opens.
+  useEffect(() => {
+    if (open) panelRef.current?.querySelector<HTMLElement>("a")?.focus();
+  }, [open]);
+
   return (
-    <header className="border-b bg-background">
-      <nav
-        aria-label="Main"
-        className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4"
-      >
-        <div className="flex items-center gap-6">
-          <Link href="/dashboard" className="text-base font-semibold">
+    <>
+      {/* Desktop sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r bg-card md:flex">
+        <div className="flex h-14 items-center px-5">
+          <Link
+            href="/dashboard"
+            className="text-lg font-semibold tracking-tight text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             Portfolio
           </Link>
-          <ul className="flex items-center gap-4">
-            {LINKS.map((link) => {
-              const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
-              return (
-                <li key={link.href}>
-                  <Link
-                    href={link.href}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "text-sm text-muted-foreground hover:text-foreground",
-                      active && "font-medium text-foreground underline underline-offset-8",
-                    )}
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
         </div>
-        <div className="flex items-center gap-3">
+        <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-2">
+          <NavLinks pathname={pathname} />
+        </nav>
+        <div className="flex items-center justify-between gap-2 border-t p-3">
           {switchAccountAction ? (
             <AccountSwitcher accounts={accounts} action={switchAccountAction} />
-          ) : null}
+          ) : (
+            <span />
+          )}
           <UserButton />
         </div>
-      </nav>
-    </header>
+      </aside>
+
+      {/* Mobile top bar */}
+      <header className="sticky top-0 z-30 border-b bg-card md:hidden">
+        <div className="flex h-14 items-center justify-between px-4">
+          <Link
+            href="/dashboard"
+            className="text-lg font-semibold tracking-tight text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Portfolio
+          </Link>
+          <div className="flex items-center gap-3">
+            <UserButton />
+            <button
+              ref={buttonRef}
+              type="button"
+              aria-expanded={open}
+              aria-controls="mobile-nav"
+              aria-label={open ? "Close menu" : "Open menu"}
+              onClick={() => setOpen((value) => !value)}
+              className="inline-flex size-9 items-center justify-center rounded-lg border bg-background outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {open ? (
+                <XIcon className="size-5" aria-hidden="true" />
+              ) : (
+                <MenuIcon className="size-5" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        </div>
+        <div
+          id="mobile-nav"
+          ref={panelRef}
+          hidden={!open}
+          className="absolute inset-x-0 top-full border-b bg-card p-3 shadow-md"
+        >
+          {open ? (
+            <>
+              <nav aria-label="Main">
+                <NavLinks pathname={pathname} onNavigate={() => setOpen(false)} />
+              </nav>
+              {switchAccountAction ? (
+                <div className="mt-3 border-t pt-3">
+                  <AccountSwitcher accounts={accounts} action={switchAccountAction} />
+                </div>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      </header>
+    </>
   );
 }
