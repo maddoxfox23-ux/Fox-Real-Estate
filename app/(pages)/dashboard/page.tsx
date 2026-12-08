@@ -45,7 +45,7 @@ export default async function DashboardPage() {
     ]);
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-8">
       <PageHeader
         title="Dashboard"
         actions={
@@ -75,21 +75,24 @@ export default async function DashboardPage() {
         properties.data.length === 0 ? (
           <EmptyState />
         ) : (
-          <section aria-label="Properties" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {properties.data.map((property) => (
-              <PropertyCard
-                key={property.id}
-                property={property}
-                occupancy={
-                  occupancy.ok && occupancy.data[property.id]
-                    ? {
-                        tenantName: occupancy.data[property.id].tenantName,
-                        leaseId: occupancy.data[property.id].leaseId,
-                      }
-                    : null
-                }
-              />
-            ))}
+          <section aria-label="Properties" className="grid gap-3">
+            <h2 className="text-lg font-semibold tracking-tight">Properties</h2>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {properties.data.map((property) => (
+                <PropertyCard
+                  key={property.id}
+                  property={property}
+                  occupancy={
+                    occupancy.ok && occupancy.data[property.id]
+                      ? {
+                          tenantName: occupancy.data[property.id].tenantName,
+                          leaseId: occupancy.data[property.id].leaseId,
+                        }
+                      : null
+                  }
+                />
+              ))}
+            </div>
           </section>
         )
       ) : (

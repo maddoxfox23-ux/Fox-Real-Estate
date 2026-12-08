@@ -44,8 +44,8 @@ export function PeriodPicker({ tab, propertyId, period }: Props) {
 
   return (
     <section aria-label="Report period" className="grid gap-3">
-      <h2 className="text-xl font-semibold">{period.label}</h2>
-      <div className="flex flex-wrap items-end gap-4 rounded-lg border p-4">
+      <h2 className="text-xl font-semibold tracking-tight">{period.label}</h2>
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-4 rounded-xl border bg-card p-4 shadow-sm">
       <div className="grid gap-1.5">
         <span id="period-kind-label" className="text-sm font-medium">
           View by
@@ -106,7 +106,7 @@ export function PeriodPicker({ tab, propertyId, period }: Props) {
         </Button>
       </form>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 sm:ml-auto">
         <Link
           href={hrefFor(period.prev)}
           className={buttonVariants({ variant: "outline", size: "sm" })}

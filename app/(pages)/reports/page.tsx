@@ -9,6 +9,7 @@ import { ReportTabs } from "@/components/reports/report-tabs";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ErrorCard } from "@/components/ui/error-card";
+import { PageHeader } from "@/components/layout/page-header";
 
 const UUID_SHAPE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
@@ -94,9 +95,11 @@ export default async function ReportsPage({
 
   return (
     <div className="grid gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Reports</h1>
-      <ReportTabs active={tab} period={periodParam} propertyId={activePropertyId} />
-      {picker}
+      <PageHeader title="Reports" description="Income and expenses by period, on a cash basis." />
+      <div className="grid gap-4">
+        <ReportTabs active={tab} period={periodParam} propertyId={activePropertyId} />
+        {picker}
+      </div>
       {body}
     </div>
   );

@@ -19,7 +19,7 @@ export function ReportTabs({
 }) {
   return (
     <nav aria-label="Report type">
-      <ul className="flex flex-wrap gap-2">
+      <ul className="flex gap-1 border-b">
         {TABS.map((tab) => {
           const params = new URLSearchParams();
           params.set("tab", tab.value);
@@ -32,8 +32,8 @@ export function ReportTabs({
                 href={`/reports?${params.toString()}`}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "inline-flex h-8 items-center rounded-lg border px-3 text-sm hover:bg-muted",
-                  isActive && "border-foreground bg-muted font-medium underline underline-offset-4",
+                  "-mb-px inline-flex h-10 items-center border-b-2 border-transparent px-3 text-sm text-muted-foreground hover:text-foreground",
+                  isActive && "border-primary font-semibold text-foreground",
                 )}
               >
                 {tab.label}

@@ -1,0 +1,30 @@
+{
+  "agent": "frontend-dev",
+  "task_id": "redesign-2",
+  "status": "DONE",
+  "summary": "UI-only redesign of the dashboard and reports: shared StatCard/DashboardSection, h2 section headings, semantic tones with text labels, tidier income/expense and property cards, consistent report filters and tables, matching loading skeleton.",
+  "artifacts": [
+    "components/dashboard/stat-card.tsx (new)",
+    "components/dashboard/portfolio-summary.tsx",
+    "components/dashboard/rent-summary.tsx",
+    "components/dashboard/bookings-summary.tsx",
+    "components/dashboard/income-expense-card.tsx",
+    "components/dashboard/empty-state.tsx",
+    "components/properties/property-card.tsx",
+    "app/(pages)/dashboard/page.tsx",
+    "app/(pages)/dashboard/loading.tsx",
+    "app/(pages)/reports/page.tsx",
+    "components/reports/report-tabs.tsx",
+    "components/reports/period-picker.tsx",
+    "components/reports/portfolio-report-view.tsx",
+    "components/reports/property-pnl-view.tsx",
+    "components/reports/category-bars.tsx"
+  ],
+  "warnings": [
+    "No shell available: tsc, lint, build and a 375px visual check were NOT run. Please run them.",
+    "New helper copy added (e.g. 'Expected rent each month', 'Original cost basis', 'Short-term rental income', 'Rent plus bookings'); verify it matches what the figures mean.",
+    "Property card: long-term rentals now show an Occupied/Vacant badge; 'Vacant' text was replaced by 'No active lease.' next to the Add lease link.",
+    "Tone text colors use color-mix darkened versions of --success/--destructive/--warning for AA contrast; globals.css unchanged.",
+    "PageHeader description added to Reports page ('Income and expenses by period, on a cash basis.')."
+  ]
+}
