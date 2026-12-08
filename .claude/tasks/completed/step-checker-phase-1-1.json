@@ -1,0 +1,35 @@
+{
+  "agent": "step-checker",
+  "phase": "phase-1-1",
+  "round": 1,
+  "recorded_by": "senior-manager (step-checker had no write tool; JSON transcribed from its reply)",
+  "verdict": "PASS",
+  "shell_available": false,
+  "commands_run": [],
+  "previous_rounds": [
+    {"round": 0, "verdict": "FAIL", "blocking": ["database-dev: supabase/tests/01_invite_hardening.test.sql plan(13) vs 12 assertions"]}
+  ],
+  "checks": [
+    {"id":1,"result":"pass","evidence":"Round 0: migration idempotent, no drops/policy changes/service_role."},
+    {"id":2,"result":"pass","evidence":"Round 0: Phase 1 migration unchanged."},
+    {"id":3,"result":"pass","evidence":"Round 0: accept_invite order and SQLSTATEs match spec; JWT claim preferred; lowercase compare."},
+    {"id":4,"result":"pass","evidence":"Round 0: sync_user_profile writes only public.users."},
+    {"id":5,"result":"pass","evidence":"01_invite_hardening.test.sql plan(12) = 12 assertions; covers match, IV001, IV002, IV003, IV004, P0002, JWT claim precedence, sync_user_profile. 00_rls_isolation.test.sql plan(20) = 20; user_y JWT carries matching email."},
+    {"id":6,"result":"pass","evidence":"Round 0: types updated."},
+    {"id":7,"result":"pass","evidence":"Round 0: cookie httpOnly, membership-validated, fallback."},
+    {"id":8,"result":"pass","evidence":"Round 0: list/summary scoped to active account; edit/delete unrestricted."},
+    {"id":9,"result":"pass","evidence":"Round 0: acceptInvite flow and error strings."},
+    {"id":10,"result":"pass","evidence":"Round 0."},
+    {"id":11,"result":"pass","evidence":"Round 0."},
+    {"id":12,"result":"pass","evidence":"Round 0: account switcher."},
+    {"id":13,"result":"pass","evidence":"Round 0: layout."},
+    {"id":14,"result":"pass","evidence":"Round 0: invite expiry UI."},
+    {"id":15,"result":"pass","evidence":"api-contract.md acceptInvite row updated (l.71); Phase 1.1 section consistent."}
+  ],
+  "blocking": [],
+  "non_blocking": [
+    {"owner_agent":"frontend-dev","file":"app/(pages)/account/page.tsx","issue":"Date.now() in async server component may trip a purity lint rule (lint not run)."},
+    {"owner_agent":"backend-dev","file":"actions/invites.ts","issue":"setActiveAccount failure after successful accept is only logged."},
+    {"owner_agent":"lead","file":"(all)","issue":"tsc, lint and build have not been run by any agent."}
+  ]
+}

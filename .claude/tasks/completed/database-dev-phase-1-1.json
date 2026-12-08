@@ -1,0 +1,16 @@
+{
+  "agent": "database-dev",
+  "phase": "phase-1-1",
+  "status": "DONE",
+  "artifacts": [
+    "supabase/migrations/20261208000001_phase1_1_invite_hardening.sql",
+    "supabase/tests/01_invite_hardening.test.sql",
+    "supabase/tests/00_rls_isolation.test.sql",
+    "src/types/supabase.ts"
+  ],
+  "shell_available": false,
+  "commands_run": [],
+  "fix1": "00_rls_isolation.test.sql: user_y JWT now includes email claim y@example.com (matches invite email) so accept_invite passes under email matching; plan(20) unchanged, no assertions altered. Not executed (no shell).",
+  "fix2": "01_invite_hardening.test.sql: plan(13) corrected to plan(12); the file has exactly 12 assertions. Nothing else changed. Not executed (no shell).",
+  "notes": "No shell available; nothing was executed, so the migration and pgTAP file are untested. Test file has 12 assertions (success, case-insensitive match, IV001, IV002, IV003 revoked and already-accepted, P0002, IV004, JWT claim precedence, sync_user_profile normalization, no account/membership created, 28000). Warning: the existing 00_rls_isolation.test.sql accept_invite case (user_y, no email claim, no users row, invite y@example.com) will now raise IV004 under the new accept_invite; that file is outside this task's File Scope and needs an update (add a users row for user_y with email y@example.com, or an email claim in the JWT; plan stays 20)."
+}

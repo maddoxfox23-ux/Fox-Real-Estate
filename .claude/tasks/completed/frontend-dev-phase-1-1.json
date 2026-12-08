@@ -1,0 +1,14 @@
+{
+  "agent": "frontend-dev",
+  "phase": "phase-1-1",
+  "status": "DONE",
+  "artifacts": [
+    "components/nav/account-switcher.tsx",
+    "components/nav/app-nav.tsx",
+    "app/(pages)/layout.tsx",
+    "app/(pages)/account/page.tsx"
+  ],
+  "shell_available": false,
+  "commands_run": [],
+  "notes": "No shell available: tsc and lint were NOT run; lead must run them. Switcher uses DropdownMenuRadioGroup/RadioItem (base-ui), action passed as prop, returns null when accounts.length <= 1. Layout is async, calls listMyAccounts, passes setActiveAccount, never calls ensureAccount. Account page shows 'Expires <date>' or an 'Expired' destructive Badge (assumes Badge has a destructive variant - verify) and hides the copy-link button for expired invites; also replaced the stale 'switching not available yet' copy. accept-invite-button.tsx and dashboard needed no change. Date.now() is read in the async server component AccountPage; lint purity rule may flag it."
+}

@@ -1,6 +1,8 @@
 "use client";
 
+import type { ComponentProps } from "react";
 import Link from "next/link";
+import { AccountSwitcher, type SwitcherAccount } from "@/components/nav/account-switcher";
 import { usePathname } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
 import { cn } from "@/lib/utils";
@@ -10,7 +12,12 @@ const LINKS = [
   { href: "/account", label: "Account" },
 ];
 
-export function AppNav() {
+type AppNavProps = {
+  accounts?: SwitcherAccount[];
+  switchAccountAction?: ComponentProps<typeof AccountSwitcher>["action"];
+};
+
+export function AppNav({ accounts = [], switchAccountAction }: AppNavProps) {
   const pathname = usePathname();
   return (
     <header className="border-b bg-background">
@@ -42,7 +49,12 @@ export function AppNav() {
             })}
           </ul>
         </div>
-        <UserButton />
+        <div className="flex items-center gap-3">
+          {switchAccountAction ? (
+            <AccountSwitcher accounts={accounts} action={switchAccountAction} />
+          ) : null}
+          <UserButton />
+        </div>
       </nav>
     </header>
   );

@@ -25,7 +25,12 @@ function ErrorCard({ message }: { message: string }) {
   );
 }
 
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+}
+
 export default async function AccountPage() {
+  const now = Date.now();
   const ensured = await ensureAccount();
   if (!ensured.ok) return <ErrorCard message={ensured.error} />;
 
@@ -92,8 +97,8 @@ export default async function AccountPage() {
             <CardHeader>
               <CardTitle>Invite someone</CardTitle>
               <CardDescription>
-                Create an invite link and share it. Invitees who already have their own portfolio will still see
-                their own portfolio first; switching between portfolios is not available yet.
+                Create an invite link and share it. Invites expire after a limited time. Invitees can switch
+                between their portfolios from the navigation bar.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -114,7 +119,9 @@ export default async function AccountPage() {
                 <p className="text-sm text-muted-foreground">No pending invites.</p>
               ) : (
                 <ul className="grid gap-3">
-                  {pendingInvites.map((invite) => (
+                  {pendingInvites.map((invite) => {
+                    const expired = new Date(invite.expires_at).getTime() <= now;
+                    return (
                     <li
                       key={invite.id}
                       className="flex flex-wrap items-center justify-between gap-3 border-b pb-3 last:border-b-0 last:pb-0"
@@ -122,15 +129,24 @@ export default async function AccountPage() {
                       <div>
                         <p className="text-sm font-medium">{invite.email}</p>
                         <p className="text-xs text-muted-foreground">
-                          {invite.role === "owner" ? "Owner" : "Member"} · /invite/{invite.token}
+                          {invite.role === "owner" ? "Owner" : "Member"}
+                          {expired ? "" : ` · /invite/${invite.token}`}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {expired ? (
+                            <Badge variant="destructive">Expired</Badge>
+                          ) : (
+                            `Expires ${formatDate(invite.expires_at)}`
+                          )}
                         </p>
                       </div>
                       <div className="flex items-start gap-2">
-                        <CopyLinkButton token={invite.token} />
+                        {expired ? null : <CopyLinkButton token={invite.token} />}
                         <RevokeInviteButton inviteId={invite.id} email={invite.email} action={revokeInvite} />
                       </div>
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               )}
             </CardContent>

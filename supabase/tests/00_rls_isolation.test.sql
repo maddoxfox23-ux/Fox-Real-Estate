@@ -74,7 +74,7 @@ select is((select count(*)::int from public.accounts), 1, 'bootstrap did not cre
 -- accept_invite by user_y
 reset role;
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"user_y","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"user_y","role":"authenticated","email":"y@example.com"}';
 
 select is(public.accept_invite('cccccccc-0000-0000-0000-000000000009'), 'aaaaaaaa-0000-0000-0000-000000000001'::uuid, 'accept_invite returns account id');
 

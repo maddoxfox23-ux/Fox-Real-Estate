@@ -1,0 +1,16 @@
+{
+  "agent": "backend-dev",
+  "phase": "phase-1-1",
+  "status": "DONE",
+  "artifacts": [
+    "actions/accounts.ts",
+    "actions/invites.ts",
+    "actions/properties.ts",
+    "lib/validations/account.ts",
+    ".claude/tasks/completed/api-contract.md"
+  ],
+  "shell_available": false,
+  "commands_run": [],
+  "fix1": "Updated acceptInvite row in api-contract.md to Phase 1.1 behavior (sync_user_profile -> accept_invite -> setActiveAccount; IV001-IV004 error strings; revalidates / layout). Removed stale 'Invite not found or no longer valid' text from that row. No .ts files edited.",
+  "notes": "No shell available; tsc was NOT run and nothing was executed. Lead must run npx tsc --noEmit. Check that supabase.ts types include sync_user_profile and accept_invite RPCs. accounts.ts imports z from 'zod' for cookie uuid check. Note: revokeInvite now calls getCurrentAccount (active account)."
+}

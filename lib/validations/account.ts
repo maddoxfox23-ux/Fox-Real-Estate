@@ -21,6 +21,11 @@ export const acceptInviteSchema = z.object({
   token: z.uuid({ error: "Invalid invite token" }),
 });
 
+export const setActiveAccountSchema = z.object({
+  accountId: z.uuid({ error: "Invalid account" }),
+});
+
+export type SetActiveAccountInput = z.input<typeof setActiveAccountSchema>;
 export type AccountRole = z.infer<typeof accountRoleSchema>;
 export type InviteInput = z.input<typeof inviteSchema>;
 export type InviteValues = z.output<typeof inviteSchema>;

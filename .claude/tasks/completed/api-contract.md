@@ -48,6 +48,7 @@ Shareable invite link: `/invite/<invite.token>` (no email is sent).
 - `accountRoleSchema`, type `AccountRole = "owner" | "member"`
 - `inviteSchema` `{ email: string (trimmed, lowercased, valid email), role: "owner" | "member" (default "member") }`; types `InviteInput`, `InviteValues`
 - `acceptInviteSchema` `{ token: uuid }`; type `AcceptInviteInput`
+- `setActiveAccountSchema` `{ accountId: uuid }`; type `SetActiveAccountInput`
 
 ## Server Actions
 
@@ -55,7 +56,9 @@ Shareable invite link: `/invite/<invite.token>` (no email is sent).
 | Action | Signature | Returns / errors | Revalidates |
 |---|---|---|---|
 | `ensureAccount` | `() => Promise<ActionResult<{ accountId: string }>>` | Idempotent (RPC `bootstrap_account`); upserts the `users` row and creates "<First>'s Portfolio" / "My Portfolio" with caller as owner if no membership exists. Errors: Not signed in, generic | none |
-| `getCurrentAccount` | `() => Promise<ActionResult<{ id; name; role: "owner"\|"member" }>>` | Earliest membership. Errors: Not signed in, "No account found" (call `ensureAccount` first) | none |
+| `getCurrentAccount` | `() => Promise<ActionResult<{ id; name; role: "owner"\|"member" }>>` | The ACTIVE account: the `active_account_id` cookie if the user has a membership in it, otherwise the earliest membership. Errors: Not signed in, "No account found" (call `ensureAccount` first) | none |
+| `listMyAccounts` | `() => Promise<ActionResult<Array<{ id: string; name: string; role: "owner"\|"member"; isActive: boolean }>>>` | All the user's accounts, oldest membership first; exactly one `isActive`. Empty array if none | none |
+| `setActiveAccount` | `(input: { accountId: string }) => Promise<ActionResult<{ accountId: string }>>` | Sets httpOnly cookie `active_account_id` (1 year). Errors: "Invalid account", "You are not a member of that account" | `/` (layout) |
 | `renameAccount` | `(input: { name: string }) => Promise<ActionResult<{ id; name }>>` | Errors: validation (`fieldErrors.name`), "Only an owner can rename the account" | `/dashboard` |
 | `listMembers` | `() => Promise<ActionResult<Array<{ userId; role; email: string\|null; fullName: string\|null }>>>` | Members of current account, oldest first | none |
 
@@ -65,16 +68,28 @@ Shareable invite link: `/invite/<invite.token>` (no email is sent).
 | `createInvite` | `(input: InviteInput) => Promise<ActionResult<Invite>>` | Full invite row incl. `token`. Errors: validation (`fieldErrors.email`/`role`), "Only an account owner can manage invites", "A pending invite for this email already exists" | `/account` |
 | `listInvites` | `() => Promise<ActionResult<Invite[]>>` | All invites for current account, newest first (owners only; members get an empty list via RLS) | none |
 | `revokeInvite` | `(inviteId: string) => Promise<ActionResult<Invite>>` | Errors: "Invite not found or already used" | `/account` |
-| `acceptInvite` | `(input: { token: string }) => Promise<ActionResult<{ accountId: string }>>` | RPC `accept_invite`. Errors: "Invalid invite link", "Invite not found or no longer valid" | `/account`, `/dashboard` |
+| `acceptInvite` | `(input: { token: string }) => Promise<ActionResult<{ accountId: string }>>` | Flow: RPC `sync_user_profile` -> RPC `accept_invite` -> `setActiveAccount`. Errors: "Invalid invite link", "This invite was sent to a different email address", "This invite has expired", "This invite is no longer valid", "We could not confirm your email address. Please sign out and back in, then try again.", otherwise "Something went wrong. Please try again." | `/` (layout) via `revalidatePath("/", "layout")` |
 
-Note: a user accepting an invite who already has their own account gets a second membership; `getCurrentAccount` always returns the earliest membership (their own account), so the invited account will not be the active one in Phase 1. Frontend should message accordingly or this should be revisited in a later phase (account switching).
+Phase 1.1 invite changes:
+- `Invite` (`Tables<"account_invites">`) now includes `expires_at: string`.
+- `acceptInvite` first syncs the Clerk email/name via RPC `sync_user_profile`, then RPC `accept_invite`, then calls `setActiveAccount` so the invited account becomes active. Error strings (show verbatim):
+  - "Invalid invite link" (bad token format)
+  - "This invite was sent to a different email address" (IV001)
+  - "This invite has expired" (IV002)
+  - "This invite is no longer valid" (IV003 / P0002)
+  - "We could not confirm your email address. Please sign out and back in, then try again." (IV004)
+  - otherwise "Something went wrong. Please try again."
+  - Revalidates `/` (layout).
+- `createInvite` first revokes any expired pending invite for the same email in the active account.
+- `revokeInvite` is constrained to the active account.
+- `app/(pages)/layout.tsx` must NOT call `ensureAccount`; call it only from `/dashboard` (or onboarding), otherwise invitees would get a stray personal account.
 
 ### `@/actions/properties`
 | Action | Signature | Returns / errors | Revalidates |
 |---|---|---|---|
-| `listProperties` | `() => Promise<ActionResult<Property[]>>` | RLS-visible, `created_at desc` | none |
+| `listProperties` | `() => Promise<ActionResult<Property[]>>` | Scoped to the active account, `created_at desc`. Errors: "No account found" | none |
 | `getProperty` | `(id: string) => Promise<ActionResult<Property>>` | Error "Property not found" | none |
-| `getPortfolioSummary` | `() => Promise<ActionResult<{ totalCurrentValue: number; totalPurchasePrice: number; propertyCount: number; countByType: Record<PropertyType, number> }>>` | **Properties with status `sold` are excluded from all figures.** Null values count as 0 | none |
+| `getPortfolioSummary` | `() => Promise<ActionResult<{ totalCurrentValue: number; totalPurchasePrice: number; propertyCount: number; countByType: Record<PropertyType, number> }>>` | Scoped to the active account. **Properties with status `sold` are excluded from all figures.** Null values count as 0 | none |
 | `createProperty` | `(input: PropertyFormInput) => Promise<ActionResult<Property>>` | `account_id` from current account, `created_by` from Clerk. Errors: "Please fix the highlighted fields" + `fieldErrors` keyed by field name, "No account found" | `/dashboard` |
 | `updateProperty` | `(id: string, input: PropertyFormInput) => Promise<ActionResult<Property>>` | Errors: validation as above, "Property not found" | `/dashboard` |
 | `deleteProperty` | `(id: string) => Promise<ActionResult<Property>>` | Returns deleted row. Error "Property not found" | `/dashboard` |

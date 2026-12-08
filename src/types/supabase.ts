@@ -102,6 +102,7 @@ export type Database = {
           accepted_by: string | null
           accepted_at: string | null
           created_at: string
+          expires_at: string
         }
         Insert: {
           id?: string
@@ -114,6 +115,7 @@ export type Database = {
           accepted_by?: string | null
           accepted_at?: string | null
           created_at?: string
+          expires_at?: string
         }
         Update: {
           id?: string
@@ -126,6 +128,7 @@ export type Database = {
           accepted_by?: string | null
           accepted_at?: string | null
           created_at?: string
+          expires_at?: string
         }
         Relationships: [
           {
@@ -223,6 +226,13 @@ export type Database = {
           p_token: string
         }
         Returns: string
+      }
+      sync_user_profile: {
+        Args: {
+          p_email: string
+          p_full_name: string
+        }
+        Returns: undefined
       }
     }
     Enums: {

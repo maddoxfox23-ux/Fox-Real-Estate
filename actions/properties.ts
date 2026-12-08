@@ -36,10 +36,14 @@ export async function listProperties(): Promise<ActionResult<Property[]>> {
   if (!userId) return { ok: false, error: "Not signed in" };
 
   try {
+    const current = await getCurrentAccount();
+    if (!current.ok) return current;
+
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase
       .from("properties")
       .select()
+      .eq("account_id", current.data.id)
       .order("created_at", { ascending: false });
     if (error) return { ok: false, error: friendlyError("listProperties", error) };
     return { ok: true, data };
@@ -81,10 +85,14 @@ export async function getPortfolioSummary(): Promise<
   if (!userId) return { ok: false, error: "Not signed in" };
 
   try {
+    const current = await getCurrentAccount();
+    if (!current.ok) return current;
+
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase
       .from("properties")
       .select("purchase_price, current_value, property_type")
+      .eq("account_id", current.data.id)
       .neq("status", "sold");
     if (error) return { ok: false, error: friendlyError("getPortfolioSummary", error) };
 
