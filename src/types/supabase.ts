@@ -159,6 +159,16 @@ export type Database = {
           created_by: string
           created_at: string
           updated_at: string
+          slug: string | null
+          title: string | null
+          description: string | null
+          nightly_rate_cents: number | null
+          cleaning_fee_cents: number
+          max_guests: number | null
+          check_in_time: string
+          check_out_time: string
+          tax_percent: number
+          is_published: boolean
         }
         Insert: {
           id?: string
@@ -178,6 +188,16 @@ export type Database = {
           created_by: string
           created_at?: string
           updated_at?: string
+          slug?: string | null
+          title?: string | null
+          description?: string | null
+          nightly_rate_cents?: number | null
+          cleaning_fee_cents?: number
+          max_guests?: number | null
+          check_in_time?: string
+          check_out_time?: string
+          tax_percent?: number
+          is_published?: boolean
         }
         Update: {
           id?: string
@@ -197,6 +217,16 @@ export type Database = {
           created_by?: string
           created_at?: string
           updated_at?: string
+          slug?: string | null
+          title?: string | null
+          description?: string | null
+          nightly_rate_cents?: number | null
+          cleaning_fee_cents?: number
+          max_guests?: number | null
+          check_in_time?: string
+          check_out_time?: string
+          tax_percent?: number
+          is_published?: boolean
         }
         Relationships: [
           {
@@ -733,6 +763,57 @@ export type Database = {
         }
         Relationships: []
       }
+      property_photos: {
+        Row: {
+          id: string
+          account_id: string
+          property_id: string
+          storage_path: string
+          sort_order: number
+          alt_text: string | null
+          created_by: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          account_id: string
+          property_id: string
+          storage_path: string
+          sort_order?: number
+          alt_text?: string | null
+          created_by: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          account_id?: string
+          property_id?: string
+          storage_path?: string
+          sort_order?: number
+          alt_text?: string | null
+          created_by?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'property_photos_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'property_photos_property_id_fkey'
+            columns: ['property_id', 'account_id']
+            isOneToOne: false
+            referencedRelation: 'properties'
+            referencedColumns: ['id', 'account_id']
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -838,6 +919,51 @@ export type Database = {
           category_id: string
           expense_cents: number
           expense_count: number
+        }[]
+      }
+      public_list_stays: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          slug: string
+          title: string
+          city: string
+          state: string
+          nightly_rate_cents: number
+          cleaning_fee_cents: number
+          tax_percent: number
+          max_guests: number
+          cover_photo_path: string | null
+          cover_photo_alt: string | null
+        }[]
+      }
+      public_get_stay: {
+        Args: {
+          p_slug: string
+        }
+        Returns: {
+          slug: string
+          title: string
+          description: string | null
+          city: string
+          state: string
+          nightly_rate_cents: number
+          cleaning_fee_cents: number
+          tax_percent: number
+          max_guests: number
+          check_in_time: string
+          check_out_time: string
+          photos: Json
+        }[]
+      }
+      public_stay_unavailable_dates: {
+        Args: {
+          p_slug: string
+          p_from: string
+          p_to: string
+        }
+        Returns: {
+          check_in: string
+          check_out: string
         }[]
       }
     }

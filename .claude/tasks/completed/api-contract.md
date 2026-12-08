@@ -255,3 +255,39 @@ Every handler calls Clerk `auth()` first (401 text/plain "Not signed in"), then 
 CSV format: `Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="..."` (ASCII), UTF-8 BOM, CRLF line endings, RFC 4180 quoting, money as plain decimals (`1250.50`, `-12.00`) via integer math. Formula-injection guard: every plain string cell starting with `=`, `+`, `-`, `@`, TAB or CR is prefixed with `'` (all user text: vendor, notes, property and category names); numbers and `moneyCell` values are never guarded.
 
 Middleware: the existing matcher already includes `"/(api|trpc)(.*)"`, so Clerk `auth()` works in route handlers; unchanged.
+
+---
+
+# Phase 5a: public browsing + publish
+
+Server Actions only (no new route handlers). No service-role key. Listing fields live as columns on `properties` (slug, title, description, nightly_rate_cents, cleaning_fee_cents, max_guests, check_in_time, check_out_time, tax_percent, is_published); photos in `property_photos` + private bucket `listing-photos` (`<account_id>/<property_id>/<random>.<ext>`).
+
+## Middleware
+Public: `/`, `/sign-in(.*)`, `/sign-up(.*)`, `/stays`, `/stays/(.*)`. Everything else stays protected.
+
+## Shared modules
+- `@/lib/supabase/public` `createSupabasePublicClient()` (server; anon key, no cookies, no Clerk token, no auth()).
+- `@/lib/validations/listing` (client-safe): `slugify(name)`, `listingFormSchema` / `ListingFormInput` / `ListingFormValues`, `photoUpdateSchema` / `PhotoUpdateInput`, `checkListingPhoto(file)`, `LISTING_PHOTO_MAX_BYTES`, `LISTING_PHOTO_ALLOWED_TYPES`, `LISTING_PHOTO_ACCEPT`, `LISTING_SLUG_MESSAGE`, types `PublicStaySummary`, `PublicStay`, `UnavailableRange`, `OwnerListing`, `OwnerListingPhoto`.
+- `listingFormSchema` input fields: `slug` (3-80, lowercase letters/digits/single hyphens; trimmed + lowercased), `title` (1-200), `description?` (<=10000), `nightlyRate` (dollars, > 0), `cleaningFee?` (dollars, default 0), `maxGuests` (1-50 whole), `checkInTime?` / `checkOutTime?` ("HH:MM", defaults 15:00 / 11:00), `taxPercent?` (0-100, <= 2 decimals, default 0). Dollars -> cents happens once, in the schema.
+
+## Public actions: `@/actions/public-stays` (no auth, never throw)
+| Action | Signature | Notes |
+|---|---|---|
+| `listStays` | `() => ActionResult<PublicStaySummary[]>` | Published listings only, ordered title, slug. `coverPhotoUrl` is a ~1h signed URL or null |
+| `getStay` | `(slug) => ActionResult<PublicStay \| null>` | `null` (ok:true) when not found / unpublished / malformed slug. `photos` ordered, signed ~1h. `checkInTime`/`checkOutTime` are "HH:MM" |
+| `getStayUnavailableDates` | `(slug, from, to) => ActionResult<{checkIn,checkOut}[]>` | `check-out` exclusive. Errors: "Enter valid dates", "The end date must be after the start date", "Choose a shorter date range (2 years at most)" (window <= 731 days). Unknown slug => empty list |
+
+Signed URLs expire; do not cache pages/URLs longer than ~1h (render per request).
+
+## Owner actions: `@/actions/listings` (Clerk auth first, active account, RLS)
+| Action | Signature | Errors |
+|---|---|---|
+| `getListing` | `(propertyId) => ActionResult<OwnerListing>` | "Property not found". `nightlyRate`/`cleaningFee` in DOLLARS (0 when unset), `slug`/`title`/`description`/`maxGuests` null when unset, times "HH:MM", photos ordered with signed `url` ("" if signing failed) |
+| `saveListing` | `(propertyId, input: ListingFormInput \| FormData) => ActionResult<{slug}>` | "Please fix the highlighted fields" + fieldErrors keyed by field name (`slug`, `title`, `nightlyRate`, `maxGuests`, ...); duplicate slug (23505): "That web address is already taken" (+ fieldErrors.slug); "Property not found" |
+| `setPublished` | `(propertyId, published: boolean) => ActionResult<null>` | "Only short-term rentals can be published"; "Fill in these before publishing: web address, title, nightly rate, maximum guests."; 23514 fallback message. Unpublishing always allowed |
+| `uploadListingPhoto` | `(propertyId, formData{file, altText?}) => ActionResult<OwnerListingPhoto>` | "Choose a file"; "Photos must be a JPG, PNG or WEBP file"; "Photos must be 5 MB or smaller"; "The file does not look like a valid JPG, PNG or WEBP image" (magic bytes); "We couldn't upload the photo. Please try again."; "Property not found". New photo gets last sort order |
+| `deleteListingPhoto` | `(photoId) => ActionResult<null>` | Removes storage object, then row. "Photo not found" |
+| `updateListingPhoto` | `(photoId, { altText?, sortOrder? }) => ActionResult<OwnerListingPhoto>` | altText <= 300 (""/null clears), "Photo not found" |
+| `reorderListingPhotos` | `(propertyId, orderedPhotoIds: string[]) => ActionResult<null>` | Sets sort_order = index. Ids must belong to the property (not necessarily all of them). "Photo not found" |
+
+Mutations revalidate `/properties/<id>/listing`, `/stays`, `/stays/<slug>`.

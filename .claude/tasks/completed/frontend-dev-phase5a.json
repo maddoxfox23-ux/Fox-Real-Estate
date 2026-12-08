@@ -1,0 +1,33 @@
+{
+  "agent": "frontend-dev",
+  "task_id": "phase5a",
+  "status": "DONE",
+  "summary": "Built public /stays browse and detail pages with availability calendar, the owner Listing editor (details, photos, publish), and landing/property links.",
+  "artifacts": [
+    "app/(public)/layout.tsx",
+    "app/(public)/stays/page.tsx",
+    "app/(public)/stays/loading.tsx",
+    "app/(public)/stays/[slug]/page.tsx",
+    "app/(pages)/properties/[id]/listing/page.tsx",
+    "app/(pages)/properties/[id]/edit/page.tsx (Listing button added)",
+    "app/page.tsx (Browse stays primary button)",
+    "components/stays/stay-card.tsx",
+    "components/stays/availability-calendar.tsx",
+    "components/listing/listing-form.tsx",
+    "components/listing/photo-manager.tsx",
+    "components/listing/publish-panel.tsx",
+    "components/properties/property-card.tsx (Listing link for short-term)"
+  ],
+  "warnings": [
+    "tsc/lint not run (no shell). Please run npx tsc --noEmit and npm run lint.",
+    "lib/validations/listing.ts did not exist yet: the listing form uses its own inline validation and a local slugify instead of the Zod schema/slugify. Swap in the shared schema later if desired; server still validates.",
+    "Assumed actions/public-stays.ts exports listStays, getStay, getStayUnavailableDates and actions/listings.ts exports getListing, saveListing, setPublished, uploadListingPhoto, deleteListingPhoto, updateListingPhoto, reorderListingPhotos with the contract shapes. PublicStay/PublicStaySummary types are defined locally (StaySummary in stay-card.tsx).",
+    "Assumed saveListing input is {slug,title,description,nightlyRate,cleaningFee,maxGuests,checkInTime,checkOutTime,taxPercent} as numbers (dollars, percent) and times as HH:MM; saveListing is passed bound to propertyId. Assumed saveListing returns fieldErrors keyed by those names.",
+    "Assumed getListing returns ok:false (not found) only for missing/foreign property, and returns empty-string/0 defaults when no listing row exists yet; times may be HH:MM or HH:MM:SS (sliced to 5 chars).",
+    "Assumed getListing.propertyType is the enum string 'short_term_rental'. Action result types for photo actions are typed as ActionResult<unknown> in props.",
+    "No Switch component exists in components/ui, so Publish is a button with status badge. Availability calendar is a custom server-rendered grid (no react-day-picker) since it is display-only; unavailable days use strikethrough + outline + sr-only text, plus a text legend.",
+    "Photo upload progress is indeterminate (server actions expose no progress): 'Uploading...' status text. Plain <img> used for signed URLs (eslint-disable comments for no-img-element).",
+    "noindex set in app/(public)/layout.tsx metadata (covers all /stays pages) and on the detail page.",
+    "Middleware must allow /stays(.*) publicly (backend-dev)."
+  ]
+}

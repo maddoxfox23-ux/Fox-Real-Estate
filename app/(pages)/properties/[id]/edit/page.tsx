@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { buttonVariants } from "@/components/ui/button";
 import { deleteProperty, getProperty, updateProperty } from "@/actions/properties";
 import { PageHeader } from "@/components/layout/page-header";
 import { PropertyForm } from "@/components/properties/property-form";
@@ -19,7 +21,16 @@ export default async function EditPropertyPage({
       <PageHeader
         title="Edit property"
         description={property.name}
-        actions={<DeletePropertyButton id={property.id} name={property.name} action={deleteProperty} />}
+        actions={
+          <>
+            {property.property_type === "short_term_rental" ? (
+              <Link href={`/properties/${property.id}/listing`} className={buttonVariants({ variant: "outline" })}>
+                Listing
+              </Link>
+            ) : null}
+            <DeletePropertyButton id={property.id} name={property.name} action={deleteProperty} />
+          </>
+        }
       />
       <PropertyForm action={updateProperty.bind(null, property.id)} property={property} />
     </div>

@@ -42,7 +42,10 @@ export default async function Home() {
             Portfolio management for rentals, short-term bookings, expenses and reports.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
-            <Link href="/sign-in" className={buttonVariants({ size: "lg" })}>
+            <Link href="/stays" className={buttonVariants({ size: "lg" })}>
+              Browse stays
+            </Link>
+            <Link href="/sign-in" className={buttonVariants({ size: "lg", variant: "outline" })}>
               Sign in
             </Link>
             <Link href="/sign-up" className={buttonVariants({ size: "lg", variant: "outline" })}>

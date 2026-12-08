@@ -79,6 +79,15 @@ export function PropertyCard({
               View calendar
             </Link>
           ) : null}
+          {property.property_type === "short_term_rental" ? (
+            <Link
+              href={`/properties/${property.id}/listing`}
+              className={buttonVariants({ variant: "outline", size: "sm", className: "w-fit" })}
+              aria-label={`Manage public listing for ${property.name}`}
+            >
+              Listing
+            </Link>
+          ) : null}
         </div>
       </CardContent>
     </Card>

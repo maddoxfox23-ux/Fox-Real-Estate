@@ -1,0 +1,29 @@
+{
+  "agent": "backend-dev",
+  "task_id": "phase5a",
+  "status": "DONE",
+  "summary": "Added public stays reads (anon key, signed photo URLs), owner listing/publish/photo actions, listing Zod schemas + slugify, and made /stays public in middleware.",
+  "artifacts": [
+    "lib/supabase/public.ts",
+    "lib/validations/listing.ts",
+    "actions/public-stays.ts",
+    "actions/listings.ts",
+    "middleware.ts",
+    ".claude/tasks/completed/api-contract.md"
+  ],
+  "frontend_notes": [
+    "saveListing takes dollars for nightlyRate/cleaningFee (string or number); never pre-convert to cents.",
+    "Times are 'HH:MM' everywhere (public and owner), suitable for <input type=time>.",
+    "getListing returns nulls for unset slug/title/description/maxGuests and 0 for unset nightlyRate; the form should suggest slugify(propertyName) when slug is null.",
+    "uploadListingPhoto returns the new OwnerListingPhoto (with signed url). Upload one file per call.",
+    "reorderListingPhotos accepts the full ordered id list; sets sort_order = index.",
+    "Signed URLs last ~1h; render stays pages per request (dynamic), do not statically cache them.",
+    "getStay returns ok:true with data null when not found: call notFound() in that case."
+  ],
+  "warnings": [
+    "NOT type-checked: no shell. Run npx tsc --noEmit. Likely spots if it fails: rpc return typing in actions/public-stays.ts and property_photos/properties column types in actions/listings.ts (written against database-dev's description of src/types/supabase.ts, which I did not open).",
+    "Photo delete removes the storage object before the row; if object removal errors the row is kept so the owner can retry.",
+    "saveListing does not check property type (publish rule is enforced in setPublished and by the DB constraint).",
+    "Upload photo count is not capped."
+  ]
+}

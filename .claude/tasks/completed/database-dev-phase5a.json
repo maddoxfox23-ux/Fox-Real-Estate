@@ -1,0 +1,66 @@
+{
+  "agent": "database-dev",
+  "task_id": "phase5a",
+  "status": "DONE",
+  "summary": "Added public listing columns + publish constraint on properties, property_photos with RLS, a private listing-photos bucket with anon read limited to published photos, and three anon-callable security-definer functions. Written but NOT applied or run (no shell).",
+  "artifacts": [
+    "supabase/migrations/20261213000001_phase5a_public_listings.sql",
+    "supabase/tests/05_public_listings.test.sql",
+    "supabase/debug/05_public_listings.debug.sql",
+    "src/types/supabase.ts"
+  ],
+  "properties_new_columns": {
+    "slug": "text null, unique, ^[a-z0-9]+(-[a-z0-9]+)*$, 3-80 chars",
+    "title": "text null, 1-200 chars",
+    "description": "text null",
+    "nightly_rate_cents": "bigint null, > 0",
+    "cleaning_fee_cents": "bigint not null default 0, >= 0",
+    "max_guests": "smallint null, 1-50",
+    "check_in_time": "time not null default 15:00",
+    "check_out_time": "time not null default 11:00",
+    "tax_percent": "numeric(5,2) not null default 0, 0-100",
+    "is_published": "boolean not null default false",
+    "publish_rule": "constraint properties_publish_requirements (SQLSTATE 23514): is_published requires property_type = short_term_rental AND slug, title, nightly_rate_cents, max_guests not null. Also blocks changing a published property to another type."
+  },
+  "property_photos": {
+    "columns": "id, account_id, property_id, storage_path (unique), sort_order int default 0, alt_text (<=300), created_by, created_at, updated_at",
+    "fk": "(property_id, account_id) -> properties(id, account_id) ON DELETE CASCADE",
+    "path_rule": "storage_path must start with <account_id>/<property_id>/ (23514 otherwise)",
+    "rls": "members of the account: select/insert (created_by = current_user_id)/update/delete (members, not owner-only)",
+    "bucket": "listing-photos (private, 5 MB, jpeg/png/webp); object path <account_id>/<property_id>/<filename>; members get select/insert/update/delete on their account folder; anon + authenticated can SELECT objects only when the matching property_photos row's property is published"
+  },
+  "public_functions": {
+    "note": "All SECURITY DEFINER, search_path empty, EXECUTE granted to anon + authenticated only (revoked from public). Call with the anon key via supabase.rpc(name, args). Rows only for is_published properties; unknown/unpublished slug returns zero rows (not an error). To show photos: createSignedUrl(path, ~3600) with the anon client on bucket listing-photos.",
+    "public_list_stays": {
+      "args": "none",
+      "returns": "slug text, title text, city text, state text, nightly_rate_cents bigint, cleaning_fee_cents bigint, tax_percent numeric, max_guests smallint, cover_photo_path text|null, cover_photo_alt text|null",
+      "order": "title, slug"
+    },
+    "public_get_stay": {
+      "args": "p_slug text",
+      "returns": "slug text, title text, description text|null, city text, state text, nightly_rate_cents bigint, cleaning_fee_cents bigint, tax_percent numeric, max_guests smallint, check_in_time time ('HH:MM:SS'), check_out_time time, photos jsonb",
+      "photos_shape": "[{ path: string, alt_text: string|null, sort_order: number }] ordered by sort_order, never null (empty array if none)"
+    },
+    "public_stay_unavailable_dates": {
+      "args": "p_slug text, p_from date, p_to date",
+      "returns": "check_in date, check_out date (check_out is EXCLUSIVE; one row per blocking booking, ordered by check_in)",
+      "rules": "Bookings with status text in ('confirmed','pending_payment') that overlap [p_from, p_to). Window capped at 731 days. Returns nothing if any arg is null or p_to <= p_from. 5b adds the pending_payment status; no change to this function is needed, but 5b must keep 'expired' out."
+    }
+  },
+  "decisions": [
+    "Photo storage: private bucket + anon SELECT policy tied to published status (via private.is_published_photo_path) + server-created signed URLs. Chosen over a public bucket because unpublishing cuts access immediately and unpublished photos are never reachable.",
+    "Listing fields are columns on properties (per the request), not the separate listings table sketched in phase-5.md. Columns are named title/description (not listing_*).",
+    "booking_settings NOT created: 5a does not need it (pages are always noindex; stays_indexable arrives with the owner toggle later).",
+    "Public functions deliberately omit property id, account id, street address, house rules, guest data and payment data."
+  ],
+  "warnings": [
+    "NOT RUN: no shell was available. The migration, pgTAP test (plan 66) and debug copy have not been executed; run them (SQL Editor for the migration, then supabase test db / the debug script) and report failures.",
+    "src/types/supabase.ts was hand-edited, not regenerated.",
+    "The migration runs 'revoke all on all tables in schema public from anon' (explicit defence in depth; anon should have had no grants already). Also 'grant usage on schema private to anon' so the storage policy can call private.is_published_photo_path; that helper is the only private function explicitly granted to anon.",
+    "Test 1 and tests 2-6 assume anon had no table access; the revoke above guarantees it.",
+    "Slug uniqueness is global, so a 23505 on slug reveals that another account uses it (acceptable: slugs are public).",
+    "Photo delete is allowed for all members (not owner-only). Deleting a property_photos row does not delete the storage object; backend must remove both.",
+    "Unique(storage_path) means a re-upload with the same filename must reuse or replace the existing row.",
+    "Test 'authenticated has no TRUNCATE' for property_photos relies on the revoke in this migration; other tables rely on the earlier 20261212 migration (not re-read here, file name unknown to me)."
+  ]
+}
