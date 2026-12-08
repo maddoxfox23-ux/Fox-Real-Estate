@@ -33,7 +33,8 @@ export function formatUSD(value: number | null | undefined): string {
 
 /** Integer cents -> "$1,250.00". */
 export function formatCents(cents: number): string {
-  return usdCents.format(cents / 100);
+  // `cents === 0` also catches -0, which would otherwise print as "-$0.00".
+  return usdCents.format(cents === 0 ? 0 : cents / 100);
 }
 
 function parseDateParts(date: string): { year: number; month: number; day: number } | null {
