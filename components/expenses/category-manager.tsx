@@ -18,6 +18,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { FormField } from "@/components/ui/form-field";
+import { FormActions, FormErrorBanner } from "@/components/layout/form-kit";
+import { TONE_TEXT } from "@/components/dashboard/stat-card";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import {
   categoryFormSchema,
@@ -71,14 +74,10 @@ function AddCategoryForm({ createAction }: Pick<Props, "createAction">) {
       onSubmit={handleSubmit(onSubmit)}
       noValidate
       aria-label="Add category"
-      className="grid max-w-md gap-3"
+      className="grid max-w-2xl gap-5 rounded-xl border bg-card p-4 shadow-sm sm:p-5"
     >
-      {formError ? (
-        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {formError}
-        </p>
-      ) : null}
-      <FormField id="category-name" label="Category name" error={nameError}>
+      {formError ? <FormErrorBanner message={formError} /> : null}
+      <FormField id="category-name" label="Category name" required error={nameError}>
         <Input
           {...register("name")}
           id="category-name"
@@ -87,11 +86,11 @@ function AddCategoryForm({ createAction }: Pick<Props, "createAction">) {
           aria-describedby={errors.name ? "category-name-error" : undefined}
         />
       </FormField>
-      <div>
+      <FormActions>
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? "Adding..." : "Add category"}
         </Button>
-      </div>
+      </FormActions>
     </form>
   );
 }
@@ -174,7 +173,7 @@ function DeleteCategoryButton({
           </DialogDescription>
         </DialogHeader>
         {error ? (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className={cn("text-sm", TONE_TEXT.danger)}>
             {error}
           </p>
         ) : null}
@@ -200,14 +199,14 @@ export function CategoryManager({
   const custom = categories.filter((c) => !c.isDefault);
 
   return (
-    <div className="grid gap-8">
+    <div className="grid max-w-2xl gap-8">
       <section aria-label="Standard categories" className="grid gap-3">
-        <h2 className="text-lg font-semibold">Standard categories</h2>
-        <ul className="grid gap-2">
+        <h2 className="text-lg font-semibold tracking-tight">Standard categories</h2>
+        <ul className="grid overflow-hidden rounded-xl border bg-card shadow-sm">
           {standard.map((c) => (
             <li
               key={c.id}
-              className="flex items-center justify-between gap-3 rounded-lg border px-4 py-2 text-sm"
+              className="flex items-center justify-between gap-3 border-t px-4 py-2.5 text-sm first:border-t-0 even:bg-muted/30"
             >
               <span>{c.name}</span>
               <Badge variant="secondary">Standard</Badge>
@@ -217,17 +216,17 @@ export function CategoryManager({
       </section>
 
       <section aria-label="Custom categories" className="grid gap-3">
-        <h2 className="text-lg font-semibold">Your categories</h2>
+        <h2 className="text-lg font-semibold tracking-tight">Your categories</h2>
         {custom.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            You haven&apos;t added any custom categories yet.
+          <p className="rounded-xl border border-dashed bg-card p-4 text-sm text-muted-foreground">
+            You haven&apos;t added any custom categories yet. Use the form below to add one.
           </p>
         ) : (
-          <ul className="grid gap-2">
+          <ul className="grid overflow-hidden rounded-xl border bg-card shadow-sm">
             {custom.map((c) => (
               <li
                 key={c.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-2 text-sm"
+                className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2.5 text-sm first:border-t-0 even:bg-muted/30"
               >
                 <span className="flex items-center gap-2">
                   {c.name}
@@ -251,7 +250,7 @@ export function CategoryManager({
       </section>
 
       <section aria-label="Add category" className="grid gap-3">
-        <h2 className="text-lg font-semibold">Add a category</h2>
+        <h2 className="text-lg font-semibold tracking-tight">Add a category</h2>
         <AddCategoryForm createAction={createAction} />
       </section>
     </div>

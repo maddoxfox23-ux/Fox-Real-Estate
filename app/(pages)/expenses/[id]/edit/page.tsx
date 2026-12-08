@@ -5,6 +5,7 @@ import { deleteExpense, getExpense, removeReceipt, updateExpense, uploadReceipt 
 import { listProperties } from "@/actions/properties";
 import { DeleteExpenseButton } from "@/components/expenses/delete-expense-button";
 import { ExpenseForm } from "@/components/expenses/expense-form";
+import { PageHeader } from "@/components/layout/page-header";
 import { ReceiptSection } from "@/components/expenses/receipt-section";
 import { ErrorCard } from "@/components/ui/error-card";
 import { formatCents, formatDate } from "@/lib/format";
@@ -33,15 +34,15 @@ export default async function EditExpensePage({ params }: { params: Promise<{ id
   const label = `The ${formatCents(expense.amount_cents)} expense from ${formatDate(expense.expense_date)}`;
 
   return (
-    <div className="mx-auto grid max-w-2xl gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Edit expense</h1>
-        {expense.edited_at ? (
-          <span className="text-sm text-muted-foreground">
-            Edited {formatDate(expense.edited_at.slice(0, 10))}
-          </span>
-        ) : null}
-      </div>
+    <div className="grid gap-6">
+      <PageHeader
+        title="Edit expense"
+        description={
+          expense.edited_at
+            ? `Last edited ${formatDate(expense.edited_at.slice(0, 10))}`
+            : "Change the details, receipt or delete this expense."
+        }
+      />
 
       <ExpenseForm
         action={updateExpense.bind(null, expense.id)}
@@ -59,8 +60,16 @@ export default async function EditExpensePage({ params }: { params: Promise<{ id
       />
 
       {isOwner ? (
-        <section aria-label="Delete expense" className="grid gap-2">
-          <h2 className="text-lg font-semibold">Delete expense</h2>
+        <section
+          aria-label="Delete expense"
+          className="grid max-w-2xl gap-3 rounded-xl border border-destructive/30 bg-card p-4 shadow-sm sm:p-5"
+        >
+          <div className="grid gap-1">
+            <h2 className="text-base font-semibold tracking-tight">Delete expense</h2>
+            <p className="text-sm text-muted-foreground">
+              This removes the expense and its receipt. You will be asked to confirm.
+            </p>
+          </div>
           <div>
             <DeleteExpenseButton id={expense.id} label={label} action={deleteExpense} />
           </div>

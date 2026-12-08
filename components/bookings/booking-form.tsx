@@ -8,6 +8,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
+import {
+  FORM_CLASS,
+  FormActions,
+  FormErrorBanner,
+  FormSection,
+  RequiredNote,
+} from "@/components/layout/form-kit";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -168,14 +175,12 @@ export function BookingForm({
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-5">
-      {formError ? (
-        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {formError}
-        </p>
-      ) : null}
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className={FORM_CLASS}>
+      {formError ? <FormErrorBanner message={formError} /> : null}
+      <RequiredNote />
 
-      <FormField id="property_id" label="Property" error={fieldError("property_id")}>
+      <FormSection legend="Guest and property">
+      <FormField id="property_id" label="Property" required error={fieldError("property_id")}>
         <Controller
           control={control}
           name="property_id"
@@ -211,25 +216,34 @@ export function BookingForm({
         ) : null}
       </FormField>
 
-      <FormField id="guest_name" label="Guest name" error={fieldError("guest_name")}>
+      <FormField id="guest_name" label="Guest name" required error={fieldError("guest_name")}>
         <Input {...register("guest_name")} {...inputProps("guest_name")} autoComplete="off" />
       </FormField>
+      <FormField id="guest_email" label="Guest email (optional)" error={fieldError("guest_email")}>
+        <Input {...register("guest_email")} {...inputProps("guest_email")} type="email" />
+      </FormField>
+      <FormField id="guest_phone" label="Guest phone (optional)" error={fieldError("guest_phone")}>
+        <Input {...register("guest_phone")} {...inputProps("guest_phone")} type="tel" />
+      </FormField>
+      </FormSection>
 
-      <div className="grid gap-5 sm:grid-cols-2">
-        <FormField id="guest_email" label="Guest email (optional)" error={fieldError("guest_email")}>
-          <Input {...register("guest_email")} {...inputProps("guest_email")} type="email" />
-        </FormField>
-        <FormField id="guest_phone" label="Guest phone (optional)" error={fieldError("guest_phone")}>
-          <Input {...register("guest_phone")} {...inputProps("guest_phone")} type="tel" />
-        </FormField>
-      </div>
-
-      <div className="grid gap-5 sm:grid-cols-3">
-        <FormField id="check_in" label="Check-in" error={fieldError("check_in")}>
+      <FormSection legend="Stay">
+        <FormField id="check_in" label="Check-in" required error={fieldError("check_in")}>
           <Input {...register("check_in")} {...inputProps("check_in")} type="date" />
         </FormField>
-        <FormField id="check_out" label="Check-out" error={fieldError("check_out")}>
-          <Input {...register("check_out")} {...inputProps("check_out")} type="date" />
+        <FormField
+          id="check_out"
+          label="Check-out"
+          required
+          helper="The check-out day can be the next guest's check-in day."
+          error={fieldError("check_out")}
+        >
+          <Input
+            {...register("check_out")}
+            {...inputProps("check_out")}
+            aria-describedby={errors.check_out ? "check_out-hint check_out-error" : "check_out-hint"}
+            type="date"
+          />
         </FormField>
         <FormField id="guest_count" label="Guests (1-50)" error={fieldError("guest_count")}>
           <Input
@@ -239,10 +253,10 @@ export function BookingForm({
             placeholder="1"
           />
         </FormField>
-      </div>
+      </FormSection>
 
-      <div className="grid gap-5 sm:grid-cols-2">
-        <FormField id="nightly_rate" label="Nightly rate (USD)" error={fieldError("nightly_rate")}>
+      <FormSection legend="Pricing">
+        <FormField id="nightly_rate" label="Nightly rate (USD)" required error={fieldError("nightly_rate")}>
           <Input
             {...register("nightly_rate")}
             {...inputProps("nightly_rate")}
@@ -273,12 +287,12 @@ export function BookingForm({
             </Button>
           ) : null}
         </FormField>
-      </div>
+        <p aria-live="polite" className="rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+          {previewText ? `Preview: ${previewText}` : "Enter dates and a nightly rate to preview the total."}
+        </p>
+      </FormSection>
 
-      <p aria-live="polite" className="text-sm text-muted-foreground">
-        {previewText ? `Preview: ${previewText}` : "Enter dates and a nightly rate to preview the total."}
-      </p>
-
+      <FormSection legend="Status and notes">
       <FormField id="status" label="Status" error={fieldError("status")}>
         <Controller
           control={control}
@@ -311,8 +325,9 @@ export function BookingForm({
           rows={4}
         />
       </FormField>
+      </FormSection>
 
-      <div className="flex gap-3">
+      <FormActions>
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? "Saving..." : booking ? "Save changes" : "Create booking"}
         </Button>
@@ -323,7 +338,7 @@ export function BookingForm({
         >
           Cancel
         </Button>
-      </div>
+      </FormActions>
     </form>
   );
 }

@@ -1,6 +1,7 @@
 import { createLease } from "@/actions/leases";
 import { listProperties } from "@/actions/properties";
 import { listTenants } from "@/actions/tenants";
+import { PageHeader } from "@/components/layout/page-header";
 import { LeaseForm } from "@/components/leases/lease-form";
 import { ErrorCard } from "@/components/ui/error-card";
 
@@ -24,8 +25,8 @@ export default async function NewLeasePage({
     .map((p) => ({ id: p.id, name: p.name }));
 
   return (
-    <div className="mx-auto grid max-w-2xl gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Add lease</h1>
+    <div className="grid gap-6">
+      <PageHeader title="Add lease" description="Connect a tenant to a long-term rental and set the rent." />
       <LeaseForm
         action={createLease}
         properties={eligible}

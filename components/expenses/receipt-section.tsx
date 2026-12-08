@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { TONE_TEXT } from "@/components/dashboard/stat-card";
+import { cn } from "@/lib/utils";
 import {
   Dialog,
   DialogClose,
@@ -76,8 +78,11 @@ export function ReceiptSection({ expenseId, receiptFileName, uploadAction, remov
   };
 
   return (
-    <section aria-label="Receipt" className="grid gap-3 rounded-lg border p-4">
-      <h2 className="text-lg font-semibold">Receipt</h2>
+    <section
+      aria-label="Receipt"
+      className="grid max-w-2xl gap-4 rounded-xl border bg-card p-4 shadow-sm sm:p-5"
+    >
+      <h2 className="text-base font-semibold tracking-tight">Receipt</h2>
       {receiptFileName ? (
         <p className="flex flex-wrap items-center gap-3 text-sm">
           <span>
@@ -88,7 +93,7 @@ export function ReceiptSection({ expenseId, receiptFileName, uploadAction, remov
             target="_blank"
             rel="noopener noreferrer"
             aria-label={`View receipt ${receiptFileName} (opens in a new tab)`}
-            className="underline underline-offset-4"
+            className="font-medium text-primary underline underline-offset-4"
           >
             View receipt
           </a>
@@ -109,17 +114,21 @@ export function ReceiptSection({ expenseId, receiptFileName, uploadAction, remov
           aria-describedby={`receipt-hint-${expenseId}${error ? ` receipt-error-${expenseId}` : ""}`}
           aria-invalid={error ? true : undefined}
         />
-        <p id={`receipt-hint-${expenseId}`} className="text-xs text-muted-foreground">
+        <p id={`receipt-hint-${expenseId}`} className="text-sm text-muted-foreground">
           PDF, JPG, PNG or WEBP, up to 5 MB.
         </p>
         {error ? (
-          <p id={`receipt-error-${expenseId}`} role="alert" className="text-sm text-destructive">
+          <p
+            id={`receipt-error-${expenseId}`}
+            role="alert"
+            className={cn("text-sm", TONE_TEXT.danger)}
+          >
             {error}
           </p>
         ) : null}
       </div>
 
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap items-center gap-3 border-t pt-4">
         <Button type="button" variant="outline" onClick={upload} disabled={uploading}>
           {uploading ? "Uploading..." : receiptFileName ? "Replace" : "Upload"}
         </Button>

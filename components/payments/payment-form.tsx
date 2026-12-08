@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
+import { FormActions, FormErrorBanner } from "@/components/layout/form-kit";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -144,16 +145,12 @@ export function PaymentForm({
       onSubmit={handleSubmit(onSubmit)}
       noValidate
       aria-label={payment ? "Edit payment" : "Record payment"}
-      className="grid gap-4"
+      className="grid max-w-2xl gap-5"
     >
-      {formError ? (
-        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {formError}
-        </p>
-      ) : null}
+      {formError ? <FormErrorBanner message={formError} /> : null}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <FormField id={`${idPrefix}-amount`} label="Amount (USD)" error={fieldError("amount")}>
+      <div className="grid gap-5">
+        <FormField id={`${idPrefix}-amount`} label="Amount (USD)" required error={fieldError("amount")}>
           <Input
             {...register("amount")}
             {...inputProps("amount")}
@@ -161,7 +158,7 @@ export function PaymentForm({
             placeholder="0.00"
           />
         </FormField>
-        <FormField id={`${idPrefix}-method`} label="Method" error={fieldError("method")}>
+        <FormField id={`${idPrefix}-method`} label="Method" required error={fieldError("method")}>
           <Controller
             control={control}
             name="method"
@@ -185,7 +182,7 @@ export function PaymentForm({
             )}
           />
         </FormField>
-        <FormField id={`${idPrefix}-paid_on`} label="Paid on" error={fieldError("paid_on")}>
+        <FormField id={`${idPrefix}-paid_on`} label="Paid on" required error={fieldError("paid_on")}>
           <div className="flex gap-2">
             <Input {...register("paid_on")} {...inputProps("paid_on")} type="date" />
             <Button type="button" variant="outline" onClick={fillToday}>
@@ -196,21 +193,21 @@ export function PaymentForm({
         <FormField
           id={`${idPrefix}-period_month`}
           label="For month"
+          required
           error={fieldError("period_month")}
         >
           <Input {...register("period_month")} {...inputProps("period_month")} type="month" />
         </FormField>
+        <FormField id={`${idPrefix}-note`} label="Note (optional)" error={fieldError("note")}>
+          <Textarea
+            {...register("note", { setValueAs: (v: string | null) => v ?? "" })}
+            {...inputProps("note")}
+            rows={2}
+          />
+        </FormField>
       </div>
 
-      <FormField id={`${idPrefix}-note`} label="Note (optional)" error={fieldError("note")}>
-        <Textarea
-          {...register("note", { setValueAs: (v: string | null) => v ?? "" })}
-          {...inputProps("note")}
-          rows={2}
-        />
-      </FormField>
-
-      <div className="flex gap-3">
+      <FormActions>
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? "Saving..." : payment ? "Save changes" : "Record payment"}
         </Button>
@@ -219,7 +216,7 @@ export function PaymentForm({
             Cancel
           </Button>
         ) : null}
-      </div>
+      </FormActions>
     </form>
   );
 }

@@ -44,59 +44,79 @@ export function BookingCalendar({
   const leading = days.length > 0 ? days[0].weekday : 0;
 
   return (
-    <div role="group" aria-label={`Booking calendar, ${monthLabel}`} className="grid gap-1">
-      <div className="grid grid-cols-7 gap-1 text-center text-xs font-medium text-muted-foreground">
-        {WEEKDAYS.map((w) => (
-          <div key={w.long}>
-            <abbr title={w.long} className="no-underline">
-              {w.short}
-            </abbr>
+    <div className="grid gap-2">
+      {/* Scrolls inside this box on narrow screens so the page itself never overflows. */}
+      <div className="overflow-x-auto rounded-xl border bg-card p-2 shadow-sm sm:p-3">
+        <div
+          role="group"
+          aria-label={`Booking calendar, ${monthLabel}`}
+          className="grid min-w-[600px] gap-1"
+        >
+          <div className="grid grid-cols-7 gap-1 text-center text-xs font-medium text-muted-foreground">
+            {WEEKDAYS.map((w) => (
+              <div key={w.long} className="py-1">
+                <abbr title={w.long} className="no-underline">
+                  {w.short}
+                </abbr>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-      <div className="grid grid-cols-7 gap-1">
-        {Array.from({ length: leading }, (_, i) => (
-          <div key={`blank-${i}`} aria-hidden="true" className="min-h-20" />
-        ))}
-        {days.map((day) => {
-          const href = day.night
-            ? `/bookings/${day.night.bookingId}`
-            : `/bookings/new?propertyId=${propertyId}&checkIn=${day.date}`;
-          return (
-            <Link
-              key={day.date}
-              href={href}
-              aria-label={cellLabel(day)}
-              aria-current={day.isToday ? "date" : undefined}
-              className={cn(
-                "flex min-h-20 flex-col gap-0.5 rounded-md border p-1.5 text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2",
-                day.isPast && !day.night && "text-muted-foreground",
-                day.night &&
-                  "border-2 border-foreground bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,var(--muted)_6px,var(--muted)_12px)]",
-                day.isToday && "ring-2 ring-ring ring-offset-1",
-              )}
-            >
-              <span className="flex items-center justify-between">
-                <span className="font-semibold">{day.dayOfMonth}</span>
-                {day.isToday ? <span className="text-[10px] uppercase">Today</span> : null}
-              </span>
-              {day.night ? (
-                <>
-                  <span className="font-medium">
-                    {day.night.isCheckIn ? "Check-in" : "Booked"}
+          <div className="grid grid-cols-7 gap-1">
+            {Array.from({ length: leading }, (_, i) => (
+              <div key={`blank-${i}`} aria-hidden="true" className="min-h-20" />
+            ))}
+            {days.map((day) => {
+              const href = day.night
+                ? `/bookings/${day.night.bookingId}`
+                : `/bookings/new?propertyId=${propertyId}&checkIn=${day.date}`;
+              return (
+                <Link
+                  key={day.date}
+                  href={href}
+                  aria-label={cellLabel(day)}
+                  aria-current={day.isToday ? "date" : undefined}
+                  className={cn(
+                    "flex min-h-20 min-w-0 flex-col gap-0.5 rounded-lg border p-1.5 text-xs outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/60",
+                    day.isPast && !day.night && "text-muted-foreground",
+                    day.night &&
+                      "border-primary/60 bg-accent text-accent-foreground hover:bg-accent/70",
+                    day.isToday && "border-2 border-primary ring-2 ring-primary/30",
+                  )}
+                >
+                  <span className="flex items-center justify-between gap-1">
+                    <span
+                      className={cn(
+                        "font-semibold",
+                        day.isToday &&
+                          "inline-flex size-6 items-center justify-center rounded-full bg-primary text-primary-foreground",
+                      )}
+                    >
+                      {day.dayOfMonth}
+                    </span>
+                    {day.isToday ? (
+                      <span className="text-[10px] font-semibold uppercase">Today</span>
+                    ) : null}
                   </span>
-                  <span className="truncate">{day.night.guestName}</span>
-                </>
-              ) : (
-                <span className="text-muted-foreground">Available</span>
-              )}
-              {day.checkOut ? (
-                <span className="truncate italic">Out: {day.checkOut.guestName}</span>
-              ) : null}
-            </Link>
-          );
-        })}
+                  {day.night ? (
+                    <>
+                      <span className="rounded bg-primary px-1 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                        {day.night.isCheckIn ? "Check-in" : "Booked"}
+                      </span>
+                      <span className="truncate font-medium">{day.night.guestName}</span>
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground">Available</span>
+                  )}
+                  {day.checkOut ? (
+                    <span className="truncate italic">Out: {day.checkOut.guestName}</span>
+                  ) : null}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
       </div>
+      <p className="text-xs text-muted-foreground sm:hidden">Swipe sideways to see the whole month.</p>
     </div>
   );
 }

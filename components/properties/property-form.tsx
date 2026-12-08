@@ -7,7 +7,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FormField } from "@/components/ui/form-field";
+import { FORM_CLASS, FormActions, FormErrorBanner, FormSection, RequiredNote } from "@/components/layout/form-kit";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
@@ -44,33 +45,8 @@ const STATUS_ITEMS = propertyStatusSchema.options.map((value) => ({
   label: PROPERTY_STATUS_LABELS[value],
 }));
 
-function Field({
-  id,
-  label,
-  error,
-  className,
-  children,
-}: {
-  id: string;
-  label: string;
-  error?: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={className}>
-      <div className="grid gap-1.5">
-        <Label htmlFor={id}>{label}</Label>
-        {children}
-        {error ? (
-          <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        ) : null}
-      </div>
-    </div>
-  );
-}
+// Short alias so the JSX below stays readable.
+const Field = FormField;
 
 export function PropertyForm({ action, property }: PropertyFormProps) {
   const router = useRouter();
@@ -134,19 +110,16 @@ export function PropertyForm({ action, property }: PropertyFormProps) {
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-5">
-      {formError ? (
-        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {formError}
-        </p>
-      ) : null}
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className={FORM_CLASS}>
+      {formError ? <FormErrorBanner message={formError} /> : null}
+      <RequiredNote />
 
-      <Field id="name" label="Property name" error={fieldError("name")}>
+      <FormSection legend="Basics">
+      <Field id="name" label="Property name" required error={fieldError("name")}>
         <Input {...register("name")} {...inputProps("name")} autoComplete="off" />
       </Field>
 
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Field id="property_type" label="Property type" error={fieldError("property_type")}>
+        <Field id="property_type" label="Property type" required error={fieldError("property_type")}>
           <Controller
             control={control}
             name="property_type"
@@ -202,59 +175,57 @@ export function PropertyForm({ action, property }: PropertyFormProps) {
             )}
           />
         </Field>
-      </div>
+      </FormSection>
 
-      <Field id="address_line1" label="Address" error={fieldError("address_line1")}>
-        <Input {...register("address_line1")} {...inputProps("address_line1")} autoComplete="address-line1" />
-      </Field>
-      <Field id="address_line2" label="Address line 2 (optional)" error={fieldError("address_line2")}>
-        <Input
-          {...register("address_line2", { setValueAs: (v: string | null) => v ?? "" })}
-          {...inputProps("address_line2")}
-          autoComplete="address-line2"
-        />
-      </Field>
-
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Field id="city" label="City" error={fieldError("city")}>
+      <FormSection legend="Address">
+        <Field id="address_line1" label="Address" required error={fieldError("address_line1")}>
+          <Input {...register("address_line1")} {...inputProps("address_line1")} autoComplete="address-line1" />
+        </Field>
+        <Field id="address_line2" label="Address line 2 (optional)" error={fieldError("address_line2")}>
+          <Input
+            {...register("address_line2", { setValueAs: (v: string | null) => v ?? "" })}
+            {...inputProps("address_line2")}
+            autoComplete="address-line2"
+          />
+        </Field>
+        <Field id="city" label="City" required error={fieldError("city")}>
           <Input {...register("city")} {...inputProps("city")} autoComplete="address-level2" />
         </Field>
-        <Field id="state" label="State" error={fieldError("state")}>
+        <Field id="state" label="State" required error={fieldError("state")}>
           <Input {...register("state")} {...inputProps("state")} autoComplete="address-level1" />
         </Field>
-        <Field id="postal_code" label="Postal code" error={fieldError("postal_code")}>
+        <Field id="postal_code" label="Postal code" required error={fieldError("postal_code")}>
           <Input {...register("postal_code")} {...inputProps("postal_code")} autoComplete="postal-code" />
         </Field>
         <Field id="country" label="Country" error={fieldError("country")}>
           <Input {...register("country")} {...inputProps("country")} autoComplete="country-name" />
         </Field>
-      </div>
+      </FormSection>
 
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Field id="purchase_price" label="Purchase price (USD)" error={fieldError("purchase_price")}>
+      <FormSection legend="Value and notes">
+        <Field id="purchase_price" label="Purchase price (USD, optional)" error={fieldError("purchase_price")}>
           <Input {...register("purchase_price")} {...inputProps("purchase_price")} inputMode="decimal" placeholder="0" />
         </Field>
-        <Field id="current_value" label="Current value (USD)" error={fieldError("current_value")}>
+        <Field id="current_value" label="Current value (USD, optional)" error={fieldError("current_value")}>
           <Input {...register("current_value")} {...inputProps("current_value")} inputMode="decimal" placeholder="0" />
         </Field>
-      </div>
+        <Field id="notes" label="Notes (optional)" error={fieldError("notes")}>
+          <Textarea
+            {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
+            {...inputProps("notes")}
+            rows={4}
+          />
+        </Field>
+      </FormSection>
 
-      <Field id="notes" label="Notes (optional)" error={fieldError("notes")}>
-        <Textarea
-          {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
-          {...inputProps("notes")}
-          rows={4}
-        />
-      </Field>
-
-      <div className="flex gap-3">
+      <FormActions>
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? "Saving..." : property ? "Save changes" : "Create property"}
         </Button>
         <Button type="button" variant="outline" onClick={() => router.push("/dashboard")}>
           Cancel
         </Button>
-      </div>
+      </FormActions>
     </form>
   );
 }

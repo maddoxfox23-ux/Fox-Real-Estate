@@ -3,11 +3,13 @@ import { notFound } from "next/navigation";
 import { getCurrentAccount } from "@/actions/accounts";
 import { getLease } from "@/actions/leases";
 import { createPayment, deletePayment, listPayments, updatePayment } from "@/actions/payments";
+import { PageHeader } from "@/components/layout/page-header";
 import { LeaseBalance } from "@/components/leases/lease-balance";
 import { LeaseStatusBadge } from "@/components/leases/lease-status-badge";
 import { PaymentForm } from "@/components/payments/payment-form";
 import { PaymentHistory } from "@/components/payments/payment-history";
 import { buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { ErrorCard } from "@/components/ui/error-card";
 import { formatCents, formatDate } from "@/lib/format";
 
@@ -28,59 +30,63 @@ export default async function LeaseDetailPage({
 
   return (
     <div className="grid gap-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="grid gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight">{lease.property.name}</h1>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+      <PageHeader
+        title={lease.property.name}
+        description={
+          <span className="flex flex-wrap items-center gap-2">
             <span>Tenant: {lease.tenant.full_name}</span>
             <LeaseStatusBadge status={lease.status} />
-          </div>
-        </div>
-        <Link
-          href={`/leases/${lease.id}/edit`}
-          className={buttonVariants({ variant: "outline" })}
-        >
-          Edit lease
-        </Link>
-      </div>
+          </span>
+        }
+        actions={
+          <Link href={`/leases/${lease.id}/edit`} className={buttonVariants({ variant: "outline" })}>
+            Edit lease
+          </Link>
+        }
+      />
 
-      <section aria-label="Lease terms">
-        <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <dt className="text-muted-foreground">Monthly rent</dt>
-            <dd className="font-medium">{formatCents(lease.monthly_rent_cents)}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Due day</dt>
-            <dd className="font-medium">Day {lease.due_day} of each month</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Term</dt>
-            <dd className="font-medium">
-              {formatDate(lease.start_date)} –{" "}
-              {lease.end_date ? formatDate(lease.end_date) : "Open-ended"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Security deposit</dt>
-            <dd className="font-medium">{formatCents(lease.security_deposit_cents)}</dd>
-          </div>
-        </dl>
-        {lease.notes ? <p className="mt-4 text-sm">{lease.notes}</p> : null}
+      <section aria-label="Lease terms" className="grid gap-3">
+        <h2 className="text-lg font-semibold tracking-tight">Lease terms</h2>
+        <Card className="px-4 sm:px-5">
+          <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <dt className="text-muted-foreground">Monthly rent</dt>
+              <dd className="font-medium tabular-nums">{formatCents(lease.monthly_rent_cents)}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Due day</dt>
+              <dd className="font-medium">Day {lease.due_day} of each month</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Term</dt>
+              <dd className="font-medium">
+                {formatDate(lease.start_date)} –{" "}
+                {lease.end_date ? formatDate(lease.end_date) : "Open-ended"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Security deposit</dt>
+              <dd className="font-medium tabular-nums">{formatCents(lease.security_deposit_cents)}</dd>
+            </div>
+          </dl>
+          {lease.notes ? <p className="text-sm">{lease.notes}</p> : null}
+        </Card>
       </section>
 
       {lease.balance ? <LeaseBalance balance={lease.balance} /> : null}
 
       <section aria-label="Record payment" className="grid gap-3">
-        <h2 className="text-lg font-semibold">Record payment</h2>
-        <PaymentForm
-          action={createPayment.bind(null, lease.id)}
-          defaultPeriodMonth={lease.balance?.periodMonth}
-        />
+        <h2 className="text-lg font-semibold tracking-tight">Record payment</h2>
+        <Card className="px-4 sm:px-5">
+          <PaymentForm
+            action={createPayment.bind(null, lease.id)}
+            defaultPeriodMonth={lease.balance?.periodMonth}
+          />
+        </Card>
       </section>
 
       <section aria-label="Payment history" className="grid gap-3">
-        <h2 className="text-lg font-semibold">Payment history</h2>
+        <h2 className="text-lg font-semibold tracking-tight">Payment history</h2>
         {paymentsResult.ok ? (
           <PaymentHistory
             payments={paymentsResult.data}

@@ -18,8 +18,8 @@ export function BookingViewTabs({ active }: { active: BookingView }) {
                 href={`/bookings?view=${view}`}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "inline-flex h-8 items-center rounded-lg border px-3 text-sm hover:bg-muted",
-                  isActive && "border-foreground bg-muted font-medium underline underline-offset-4",
+                  "inline-flex h-10 items-center rounded-lg border bg-background px-3 text-sm outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:h-8",
+                  isActive && "border-primary bg-accent font-medium text-accent-foreground underline underline-offset-4",
                 )}
               >
                 {BOOKING_VIEW_LABELS[view]}

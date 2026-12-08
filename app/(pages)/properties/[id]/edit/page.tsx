@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { deleteProperty, getProperty, updateProperty } from "@/actions/properties";
+import { PageHeader } from "@/components/layout/page-header";
 import { PropertyForm } from "@/components/properties/property-form";
 import { DeletePropertyButton } from "@/components/properties/delete-property-button";
 
@@ -14,11 +15,12 @@ export default async function EditPropertyPage({
   const property = result.data;
 
   return (
-    <div className="mx-auto grid max-w-2xl gap-6">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Edit property</h1>
-        <DeletePropertyButton id={property.id} name={property.name} action={deleteProperty} />
-      </div>
+    <div className="grid gap-6">
+      <PageHeader
+        title="Edit property"
+        description={property.name}
+        actions={<DeletePropertyButton id={property.id} name={property.name} action={deleteProperty} />}
+      />
       <PropertyForm action={updateProperty.bind(null, property.id)} property={property} />
     </div>
   );

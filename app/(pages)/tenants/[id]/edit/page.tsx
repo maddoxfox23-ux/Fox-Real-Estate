@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { deleteTenant, getTenant, updateTenant } from "@/actions/tenants";
+import { PageHeader } from "@/components/layout/page-header";
 import { DeleteTenantButton } from "@/components/tenants/delete-tenant-button";
 import { TenantForm } from "@/components/tenants/tenant-form";
 
@@ -14,11 +15,12 @@ export default async function EditTenantPage({
   const tenant = result.data;
 
   return (
-    <div className="mx-auto grid max-w-2xl gap-6">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Edit tenant</h1>
-        <DeleteTenantButton id={tenant.id} name={tenant.full_name} action={deleteTenant} />
-      </div>
+    <div className="grid gap-6">
+      <PageHeader
+        title="Edit tenant"
+        description={tenant.full_name}
+        actions={<DeleteTenantButton id={tenant.id} name={tenant.full_name} action={deleteTenant} />}
+      />
       <TenantForm action={updateTenant.bind(null, tenant.id)} tenant={tenant} />
     </div>
   );

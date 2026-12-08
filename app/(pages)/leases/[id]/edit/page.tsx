@@ -4,6 +4,7 @@ import { deleteLease, getLease, updateLease } from "@/actions/leases";
 import { listProperties } from "@/actions/properties";
 import { listTenants } from "@/actions/tenants";
 import { DeleteLeaseButton } from "@/components/leases/delete-lease-button";
+import { PageHeader } from "@/components/layout/page-header";
 import { LeaseForm } from "@/components/leases/lease-form";
 import { ErrorCard } from "@/components/ui/error-card";
 
@@ -40,17 +41,20 @@ export default async function EditLeasePage({
   const isOwner = account.ok && account.data.role === "owner";
 
   return (
-    <div className="mx-auto grid max-w-2xl gap-6">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Edit lease</h1>
-        {isOwner ? (
-          <DeleteLeaseButton
-            id={lease.id}
-            label={`The lease for ${lease.property.name}`}
-            action={deleteLease}
-          />
-        ) : null}
-      </div>
+    <div className="grid gap-6">
+      <PageHeader
+        title="Edit lease"
+        description={`${lease.property.name}, ${lease.tenant.full_name}`}
+        actions={
+          isOwner ? (
+            <DeleteLeaseButton
+              id={lease.id}
+              label={`The lease for ${lease.property.name}`}
+              action={deleteLease}
+            />
+          ) : null
+        }
+      />
       <LeaseForm
         action={updateLease.bind(null, lease.id)}
         properties={eligible}

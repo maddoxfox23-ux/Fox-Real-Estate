@@ -1,18 +1,14 @@
 import { ensureAccount, getCurrentAccount, listMembers } from "@/actions/accounts";
 import { createInvite, listInvites, revokeInvite } from "@/actions/invites";
+import { PageHeader } from "@/components/layout/page-header";
+import { TABLE, TD, TH, THEAD, TR, TableWrap } from "@/components/layout/data-table";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { TONE_TEXT } from "@/components/dashboard/stat-card";
 import { InviteForm } from "@/components/account/invite-form";
 import { CopyLinkButton } from "@/components/account/copy-link-button";
 import { RevokeInviteButton } from "@/components/account/revoke-invite-button";
+import { cn } from "@/lib/utils";
 
 function ErrorCard({ message }: { message: string }) {
   return (
@@ -47,88 +43,85 @@ export default async function AccountPage() {
 
   return (
     <div className="grid gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{account.data.name}</h1>
-        <p className="text-sm text-muted-foreground">
-          Your role: {isOwner ? "Owner" : "Member"}
-          {isOwner ? "" : " (read-only view)"}
-        </p>
-      </div>
+      <PageHeader
+        title={account.data.name}
+        description={`Your role: ${isOwner ? "Owner" : "Member"}${isOwner ? "" : " (read-only view)"}`}
+      />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Members</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {members.ok ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Role</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+      <section aria-label="Members" className="grid gap-3">
+        <h2 className="text-lg font-semibold tracking-tight">Members</h2>
+        {members.ok ? (
+          <TableWrap>
+            <table className={`${TABLE} min-w-[520px]`}>
+              <caption className="sr-only">Members of {account.data.name}</caption>
+              <thead className={THEAD}>
+                <tr>
+                  <th scope="col" className={TH}>Name</th>
+                  <th scope="col" className={TH}>Email</th>
+                  <th scope="col" className={TH}>Role</th>
+                </tr>
+              </thead>
+              <tbody>
                 {members.data.map((member) => (
-                  <TableRow key={member.userId}>
-                    <TableCell>{member.fullName ?? "—"}</TableCell>
-                    <TableCell>{member.email ?? "—"}</TableCell>
-                    <TableCell>
+                  <tr key={member.userId} className={TR}>
+                    <th scope="row" className={`${TD} text-left font-medium`}>
+                      {member.fullName ?? "—"}
+                    </th>
+                    <td className={TD}>{member.email ?? "—"}</td>
+                    <td className={TD}>
                       <Badge variant={member.role === "owner" ? "default" : "secondary"}>
                         {member.role === "owner" ? "Owner" : "Member"}
                       </Badge>
-                    </TableCell>
-                  </TableRow>
+                    </td>
+                  </tr>
                 ))}
-              </TableBody>
-            </Table>
-          ) : (
-            <p role="alert" className="text-sm text-destructive">
-              {members.error}
-            </p>
-          )}
-        </CardContent>
-      </Card>
+              </tbody>
+            </table>
+          </TableWrap>
+        ) : (
+          <p role="alert" className={cn("text-sm", TONE_TEXT.danger)}>
+            {members.error}
+          </p>
+        )}
+      </section>
 
       {isOwner ? (
         <>
-          <Card>
-            <CardHeader>
-              <CardTitle>Invite someone</CardTitle>
-              <CardDescription>
-                Create an invite link and share it. Invites expire after a limited time. Invitees can switch
-                between their portfolios from the navigation bar.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+          <section aria-label="Invite someone" className="grid gap-3">
+            <div className="grid gap-1">
+              <h2 className="text-lg font-semibold tracking-tight">Invite someone</h2>
+              <p className="max-w-2xl text-sm text-muted-foreground">
+                Create an invite link and share it. Invites expire after a limited time. Invitees can
+                switch between their portfolios from the navigation bar.
+              </p>
+            </div>
+            <Card className="max-w-2xl px-4 sm:px-5">
               <InviteForm action={createInvite} />
-            </CardContent>
-          </Card>
+            </Card>
+          </section>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Pending invites</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {invites && !invites.ok ? (
-                <p role="alert" className="text-sm text-destructive">
-                  {invites.error}
-                </p>
-              ) : pendingInvites.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No pending invites.</p>
-              ) : (
-                <ul className="grid gap-3">
-                  {pendingInvites.map((invite) => {
-                    const expired = new Date(invite.expires_at).getTime() <= now;
-                    return (
+          <section aria-label="Pending invites" className="grid gap-3">
+            <h2 className="text-lg font-semibold tracking-tight">Pending invites</h2>
+            {invites && !invites.ok ? (
+              <p role="alert" className={cn("text-sm", TONE_TEXT.danger)}>
+                {invites.error}
+              </p>
+            ) : pendingInvites.length === 0 ? (
+              <p className="max-w-2xl rounded-xl border border-dashed bg-card p-4 text-sm text-muted-foreground">
+                No pending invites. Use the form above to invite someone.
+              </p>
+            ) : (
+              <ul className="grid max-w-2xl overflow-hidden rounded-xl border bg-card shadow-sm">
+                {pendingInvites.map((invite) => {
+                  const expired = new Date(invite.expires_at).getTime() <= now;
+                  return (
                     <li
                       key={invite.id}
-                      className="flex flex-wrap items-center justify-between gap-3 border-b pb-3 last:border-b-0 last:pb-0"
+                      className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 first:border-t-0 even:bg-muted/30"
                     >
-                      <div>
-                        <p className="text-sm font-medium">{invite.email}</p>
-                        <p className="text-xs text-muted-foreground">
+                      <div className="min-w-0">
+                        <p className="break-all text-sm font-medium">{invite.email}</p>
+                        <p className="break-all text-xs text-muted-foreground">
                           {invite.role === "owner" ? "Owner" : "Member"}
                           {expired ? "" : ` · /invite/${invite.token}`}
                         </p>
@@ -145,12 +138,11 @@ export default async function AccountPage() {
                         <RevokeInviteButton inviteId={invite.id} email={invite.email} action={revokeInvite} />
                       </div>
                     </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
         </>
       ) : null}
     </div>

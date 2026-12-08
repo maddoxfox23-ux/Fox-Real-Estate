@@ -1,6 +1,7 @@
 import { createExpenseCategory, listExpenseCategories } from "@/actions/expense-categories";
 import { createExpense, uploadReceipt } from "@/actions/expenses";
 import { listProperties } from "@/actions/properties";
+import { PageHeader } from "@/components/layout/page-header";
 import { ExpenseForm } from "@/components/expenses/expense-form";
 import { ErrorCard } from "@/components/ui/error-card";
 
@@ -28,8 +29,11 @@ export default async function NewExpensePage({
     typeof propertyId === "string" && UUID_SHAPE.test(propertyId) ? propertyId : undefined;
 
   return (
-    <div className="mx-auto grid max-w-2xl gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Add expense</h1>
+    <div className="grid gap-6">
+      <PageHeader
+        title="Add expense"
+        description="Record a cost and, if you have one, attach the receipt."
+      />
       <ExpenseForm
         action={createExpense}
         createCategoryAction={createExpenseCategory}

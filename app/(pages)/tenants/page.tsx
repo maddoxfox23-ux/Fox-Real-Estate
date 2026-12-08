@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { listTenants } from "@/actions/tenants";
+import { EmptyState, TABLE, TD, TD_ACTIONS, TH, THEAD, TR, TableWrap } from "@/components/layout/data-table";
+import { PageHeader } from "@/components/layout/page-header";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ErrorCard } from "@/components/ui/error-card";
 
 export default async function TenantsPage() {
@@ -9,48 +10,46 @@ export default async function TenantsPage() {
 
   return (
     <div className="grid gap-6">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Tenants</h1>
-        <Link href="/tenants/new" className={buttonVariants()}>
-          Add tenant
-        </Link>
-      </div>
+      <PageHeader
+        title="Tenants"
+        description="People renting your long-term properties."
+        actions={
+          <Link href="/tenants/new" className={buttonVariants()}>
+            Add tenant
+          </Link>
+        }
+      />
 
       {!result.ok ? (
         <ErrorCard title="We couldn't load your tenants" message={result.error} />
       ) : result.data.length === 0 ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>No tenants yet</CardTitle>
-            <CardDescription>Add a tenant so you can attach them to a lease.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Link href="/tenants/new" className={buttonVariants({ variant: "outline" })}>
-              Add your first tenant
-            </Link>
-          </CardContent>
-        </Card>
+        <EmptyState
+          title="No tenants yet"
+          description="Add a tenant so you can attach them to a lease."
+          actionHref="/tenants/new"
+          actionLabel="Add your first tenant"
+        />
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
-          <table className="w-full text-sm">
+        <TableWrap>
+          <table className={TABLE}>
             <caption className="sr-only">Tenants</caption>
-            <thead className="bg-muted/50 text-left">
+            <thead className={THEAD}>
               <tr>
-                <th scope="col" className="px-4 py-2 font-medium">Name</th>
-                <th scope="col" className="px-4 py-2 font-medium">Email</th>
-                <th scope="col" className="px-4 py-2 font-medium">Phone</th>
-                <th scope="col" className="px-4 py-2 font-medium">
+                <th scope="col" className={TH}>Name</th>
+                <th scope="col" className={TH}>Email</th>
+                <th scope="col" className={TH}>Phone</th>
+                <th scope="col" className={TH}>
                   <span className="sr-only">Actions</span>
                 </th>
               </tr>
             </thead>
             <tbody>
               {result.data.map((tenant) => (
-                <tr key={tenant.id} className="border-t">
-                  <td className="px-4 py-2 font-medium">{tenant.full_name}</td>
-                  <td className="px-4 py-2">{tenant.email ?? "—"}</td>
-                  <td className="px-4 py-2">{tenant.phone ?? "—"}</td>
-                  <td className="px-4 py-2 text-right">
+                <tr key={tenant.id} className={TR}>
+                  <th scope="row" className={`${TD} text-left font-medium`}>{tenant.full_name}</th>
+                  <td className={TD}>{tenant.email ?? "—"}</td>
+                  <td className={TD}>{tenant.phone ?? "—"}</td>
+                  <td className={TD_ACTIONS}>
                     <Link
                       href={`/tenants/${tenant.id}/edit`}
                       className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -63,7 +62,7 @@ export default async function TenantsPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
     </div>
   );

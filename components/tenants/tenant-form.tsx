@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
+import { FORM_CLASS, FormActions, FormErrorBanner, FormSection, RequiredNote } from "@/components/layout/form-kit";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -85,42 +86,37 @@ export function TenantForm({ action, tenant }: TenantFormProps) {
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-5">
-      {formError ? (
-        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {formError}
-        </p>
-      ) : null}
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className={FORM_CLASS}>
+      {formError ? <FormErrorBanner message={formError} /> : null}
+      <RequiredNote />
 
-      <FormField id="full_name" label="Full name" error={fieldError("full_name")}>
-        <Input {...register("full_name")} {...inputProps("full_name")} autoComplete="off" />
-      </FormField>
-
-      <div className="grid gap-5 sm:grid-cols-2">
+      <FormSection legend="Tenant details">
+        <FormField id="full_name" label="Full name" required error={fieldError("full_name")}>
+          <Input {...register("full_name")} {...inputProps("full_name")} autoComplete="off" />
+        </FormField>
         <FormField id="email" label="Email (optional)" error={fieldError("email")}>
           <Input {...register("email")} {...inputProps("email")} type="email" autoComplete="off" />
         </FormField>
         <FormField id="phone" label="Phone (optional)" error={fieldError("phone")}>
           <Input {...register("phone")} {...inputProps("phone")} type="tel" autoComplete="off" />
         </FormField>
-      </div>
+        <FormField id="notes" label="Notes (optional)" error={fieldError("notes")}>
+          <Textarea
+            {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
+            {...inputProps("notes")}
+            rows={4}
+          />
+        </FormField>
+      </FormSection>
 
-      <FormField id="notes" label="Notes (optional)" error={fieldError("notes")}>
-        <Textarea
-          {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
-          {...inputProps("notes")}
-          rows={4}
-        />
-      </FormField>
-
-      <div className="flex gap-3">
+      <FormActions>
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? "Saving..." : tenant ? "Save changes" : "Create tenant"}
         </Button>
         <Button type="button" variant="outline" onClick={() => router.push("/tenants")}>
           Cancel
         </Button>
-      </div>
+      </FormActions>
     </form>
   );
 }

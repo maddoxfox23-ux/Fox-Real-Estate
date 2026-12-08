@@ -7,6 +7,15 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
+import {
+  FORM_CLASS,
+  FormActions,
+  FormErrorBanner,
+  FormSection,
+  RequiredNote,
+} from "@/components/layout/form-kit";
+import { TONE_TEXT } from "@/components/dashboard/stat-card";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -209,18 +218,17 @@ export function ExpenseForm({
       onSubmit={handleSubmit(onSubmit)}
       noValidate
       aria-label={expense ? "Edit expense" : "Add expense"}
-      className="grid gap-4"
+      className={FORM_CLASS}
     >
-      {formError ? (
-        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {formError}
-        </p>
-      ) : null}
+      {formError ? <FormErrorBanner message={formError} /> : null}
+      <RequiredNote />
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <FormSection legend="Expense details">
         <FormField
           id={`${idPrefix}-property_id`}
           label="Property"
+          required
+          helper="Choose Portfolio-wide for costs that are not tied to one property."
           error={fieldError("property_id")}
         >
           <Controller
@@ -234,6 +242,11 @@ export function ExpenseForm({
               >
                 <SelectTrigger
                   {...inputProps("property_id")}
+                  aria-describedby={
+                    errors.property_id
+                      ? `${idPrefix}-property_id-hint ${idPrefix}-property_id-error`
+                      : `${idPrefix}-property_id-hint`
+                  }
                   className="w-full"
                   onBlur={field.onBlur}
                 >
@@ -254,6 +267,7 @@ export function ExpenseForm({
         <FormField
           id={`${idPrefix}-category_id`}
           label="Category"
+          required
           error={fieldError("category_id")}
         >
           <Controller
@@ -284,9 +298,9 @@ export function ExpenseForm({
           />
         </FormField>
 
-        <div className="grid gap-1.5 sm:col-span-2">
+        <div className="grid gap-1.5">
           <Label htmlFor={`${idPrefix}-new-category`}>Add new category (optional)</Label>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2 sm:flex-nowrap">
             <Input
               id={`${idPrefix}-new-category`}
               value={newCategory}
@@ -315,14 +329,14 @@ export function ExpenseForm({
             <p
               id={`${idPrefix}-new-category-error`}
               role="alert"
-              className="text-sm text-destructive"
+              className={cn("text-sm", TONE_TEXT.danger)}
             >
               {categoryError}
             </p>
           ) : null}
         </div>
 
-        <FormField id={`${idPrefix}-amount`} label="Amount (USD)" error={fieldError("amount")}>
+        <FormField id={`${idPrefix}-amount`} label="Amount (USD)" required error={fieldError("amount")}>
           <Input
             {...register("amount")}
             {...inputProps("amount")}
@@ -333,6 +347,7 @@ export function ExpenseForm({
         <FormField
           id={`${idPrefix}-expense_date`}
           label="Expense date"
+          required
           error={fieldError("expense_date")}
         >
           <Input {...register("expense_date")} {...inputProps("expense_date")} type="date" />
@@ -341,24 +356,23 @@ export function ExpenseForm({
           id={`${idPrefix}-vendor`}
           label="Vendor (optional)"
           error={fieldError("vendor")}
-          className="sm:col-span-2"
         >
           <Input
             {...register("vendor", { setValueAs: (v: string | null) => v ?? "" })}
             {...inputProps("vendor")}
           />
         </FormField>
-      </div>
-
-      <FormField id={`${idPrefix}-notes`} label="Notes (optional)" error={fieldError("notes")}>
-        <Textarea
-          {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
-          {...inputProps("notes")}
-          rows={3}
-        />
-      </FormField>
+        <FormField id={`${idPrefix}-notes`} label="Notes (optional)" error={fieldError("notes")}>
+          <Textarea
+            {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
+            {...inputProps("notes")}
+            rows={3}
+          />
+        </FormField>
+      </FormSection>
 
       {!expense && uploadAction ? (
+        <FormSection legend="Receipt">
         <div className="grid gap-1.5">
           <Label htmlFor={`${idPrefix}-receipt`}>Receipt (optional)</Label>
           <Input
@@ -370,25 +384,30 @@ export function ExpenseForm({
             aria-invalid={receiptError ? true : undefined}
             aria-describedby={`${idPrefix}-receipt-hint${receiptError ? ` ${idPrefix}-receipt-error` : ""}`}
           />
-          <p id={`${idPrefix}-receipt-hint`} className="text-xs text-muted-foreground">
+          <p id={`${idPrefix}-receipt-hint`} className="text-sm text-muted-foreground">
             PDF, JPG, PNG or WEBP, up to 5 MB.
           </p>
           {receiptError ? (
-            <p id={`${idPrefix}-receipt-error`} role="alert" className="text-sm text-destructive">
+            <p
+              id={`${idPrefix}-receipt-error`}
+              role="alert"
+              className={cn("text-sm", TONE_TEXT.danger)}
+            >
               {receiptError}
             </p>
           ) : null}
         </div>
+        </FormSection>
       ) : null}
 
-      <div className="flex gap-3">
+      <FormActions>
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? "Saving..." : expense ? "Save changes" : "Add expense"}
         </Button>
         <Button type="button" variant="outline" onClick={() => router.push("/expenses")}>
           Cancel
         </Button>
-      </div>
+      </FormActions>
     </form>
   );
 }

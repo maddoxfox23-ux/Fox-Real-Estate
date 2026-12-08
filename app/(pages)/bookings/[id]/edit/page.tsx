@@ -3,6 +3,7 @@ import { getCurrentAccount } from "@/actions/accounts";
 import { deleteBooking, getBooking, updateBooking } from "@/actions/bookings";
 import { listProperties } from "@/actions/properties";
 import { BookingForm } from "@/components/bookings/booking-form";
+import { PageHeader } from "@/components/layout/page-header";
 import { DeleteBookingButton } from "@/components/bookings/delete-booking-button";
 import { ErrorCard } from "@/components/ui/error-card";
 
@@ -35,17 +36,20 @@ export default async function EditBookingPage({
   const isOwner = account.ok && account.data.role === "owner";
 
   return (
-    <div className="mx-auto grid max-w-2xl gap-6">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Edit booking</h1>
-        {isOwner ? (
-          <DeleteBookingButton
-            id={booking.id}
-            label={`The booking for ${booking.guest_name}`}
-            action={deleteBooking}
-          />
-        ) : null}
-      </div>
+    <div className="grid gap-6">
+      <PageHeader
+        title="Edit booking"
+        description={booking.guest_name}
+        actions={
+          isOwner ? (
+            <DeleteBookingButton
+              id={booking.id}
+              label={`The booking for ${booking.guest_name}`}
+              action={deleteBooking}
+            />
+          ) : null
+        }
+      />
       <BookingForm
         action={updateBooking.bind(null, booking.id)}
         properties={eligible}

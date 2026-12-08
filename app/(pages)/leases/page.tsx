@@ -1,8 +1,21 @@
 import Link from "next/link";
 import { listLeases } from "@/actions/leases";
+import {
+  EmptyState,
+  ROW_LINK,
+  TABLE,
+  TD,
+  TD_ACTIONS,
+  TD_NUM,
+  TH,
+  THEAD,
+  TH_NUM,
+  TR,
+  TableWrap,
+} from "@/components/layout/data-table";
+import { PageHeader } from "@/components/layout/page-header";
 import { LeaseStatusBadge, OverdueBadge } from "@/components/leases/lease-status-badge";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ErrorCard } from "@/components/ui/error-card";
 import { formatCents } from "@/lib/format";
 
@@ -11,71 +24,67 @@ export default async function LeasesPage() {
 
   return (
     <div className="grid gap-6">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Leases</h1>
-        <Link href="/leases/new" className={buttonVariants()}>
-          Add lease
-        </Link>
-      </div>
+      <PageHeader
+        title="Leases"
+        description="Long-term rentals, rent due and what has been paid this month."
+        actions={
+          <Link href="/leases/new" className={buttonVariants()}>
+            Add lease
+          </Link>
+        }
+      />
 
       {!result.ok ? (
         <ErrorCard title="We couldn't load your leases" message={result.error} />
       ) : result.data.length === 0 ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>No leases yet</CardTitle>
-            <CardDescription>
-              Add a lease to a long-term rental property to start tracking rent.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Link href="/leases/new" className={buttonVariants({ variant: "outline" })}>
-              Add your first lease
-            </Link>
-          </CardContent>
-        </Card>
+        <EmptyState
+          title="No leases yet"
+          description="Add a lease to a long-term rental property to start tracking rent."
+          actionHref="/leases/new"
+          actionLabel="Add your first lease"
+        />
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
-          <table className="w-full text-sm">
+        <TableWrap>
+          <table className={`${TABLE} min-w-[820px]`}>
             <caption className="sr-only">Leases</caption>
-            <thead className="bg-muted/50 text-left">
+            <thead className={THEAD}>
               <tr>
-                <th scope="col" className="px-4 py-2 font-medium">Property</th>
-                <th scope="col" className="px-4 py-2 font-medium">Tenant</th>
-                <th scope="col" className="px-4 py-2 font-medium">Rent</th>
-                <th scope="col" className="px-4 py-2 font-medium">Status</th>
-                <th scope="col" className="px-4 py-2 font-medium">Paid / due this month</th>
-                <th scope="col" className="px-4 py-2 font-medium">Outstanding</th>
-                <th scope="col" className="px-4 py-2 font-medium">
+                <th scope="col" className={TH}>Property</th>
+                <th scope="col" className={TH}>Tenant</th>
+                <th scope="col" className={TH_NUM}>Rent</th>
+                <th scope="col" className={TH}>Status</th>
+                <th scope="col" className={TH_NUM}>Paid / due this month</th>
+                <th scope="col" className={TH_NUM}>Outstanding</th>
+                <th scope="col" className={TH}>
                   <span className="sr-only">Actions</span>
                 </th>
               </tr>
             </thead>
             <tbody>
               {result.data.map((lease) => (
-                <tr key={lease.id} className="border-t">
-                  <td className="px-4 py-2 font-medium">
-                    <Link href={`/leases/${lease.id}`} className="underline-offset-4 hover:underline">
+                <tr key={lease.id} className={TR}>
+                  <th scope="row" className={`${TD} text-left font-normal`}>
+                    <Link href={`/leases/${lease.id}`} className={ROW_LINK}>
                       {lease.property.name}
                     </Link>
-                  </td>
-                  <td className="px-4 py-2">{lease.tenant.full_name}</td>
-                  <td className="px-4 py-2">{formatCents(lease.monthly_rent_cents)}</td>
-                  <td className="px-4 py-2">
+                  </th>
+                  <td className={TD}>{lease.tenant.full_name}</td>
+                  <td className={TD_NUM}>{formatCents(lease.monthly_rent_cents)}</td>
+                  <td className={TD}>
                     <div className="flex flex-wrap items-center gap-1">
                       <LeaseStatusBadge status={lease.status} />
                       {lease.balance?.isOverdue ? <OverdueBadge /> : null}
                     </div>
                   </td>
-                  <td className="px-4 py-2">
+                  <td className={TD_NUM}>
                     {lease.balance
                       ? `${formatCents(lease.balance.paidThisMonthCents)} / ${formatCents(lease.balance.rentDueThisMonthCents)}`
                       : "—"}
                   </td>
-                  <td className="px-4 py-2">
+                  <td className={TD_NUM}>
                     {lease.balance ? formatCents(lease.balance.outstandingCents) : "—"}
                   </td>
-                  <td className="px-4 py-2 text-right">
+                  <td className={TD_ACTIONS}>
                     <Link
                       href={`/leases/${lease.id}/edit`}
                       className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -88,7 +97,7 @@ export default async function LeasesPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
     </div>
   );

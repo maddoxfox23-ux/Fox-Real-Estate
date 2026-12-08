@@ -63,7 +63,7 @@ export function ExpenseFilters({ properties, categories, values }: Props) {
     <form
       onSubmit={apply}
       aria-label="Filter expenses"
-      className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-4"
+      className="grid gap-4 rounded-xl border bg-card p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4"
     >
       <FormField id="expense-filter-property" label="Property">
         <Select
@@ -117,7 +117,7 @@ export function ExpenseFilters({ properties, categories, values }: Props) {
           onChange={(e) => setTo(e.target.value)}
         />
       </FormField>
-      <div className="flex gap-3 sm:col-span-2 lg:col-span-4">
+      <div className="flex flex-wrap gap-3 sm:col-span-2 lg:col-span-4">
         <Button type="submit">Apply</Button>
         <Button type="button" variant="outline" onClick={clear}>
           Clear

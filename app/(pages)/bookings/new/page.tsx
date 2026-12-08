@@ -1,5 +1,6 @@
 import { createBooking } from "@/actions/bookings";
 import { listProperties } from "@/actions/properties";
+import { PageHeader } from "@/components/layout/page-header";
 import { BookingForm } from "@/components/bookings/booking-form";
 import { ErrorCard } from "@/components/ui/error-card";
 
@@ -27,8 +28,8 @@ export default async function NewBookingPage({
   const safeCheckIn = typeof checkIn === "string" && DATE_SHAPE.test(checkIn) ? checkIn : undefined;
 
   return (
-    <div className="mx-auto grid max-w-2xl gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Add booking</h1>
+    <div className="grid gap-6">
+      <PageHeader title="Add booking" description="Record a guest stay at a short-term rental." />
       <BookingForm
         action={createBooking}
         properties={eligible}

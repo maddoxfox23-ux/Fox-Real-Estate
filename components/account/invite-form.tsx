@@ -5,7 +5,8 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FormField } from "@/components/ui/form-field";
+import { FormActions, FormErrorBanner } from "@/components/layout/form-kit";
 import {
   Select,
   SelectContent,
@@ -68,9 +69,9 @@ export function InviteForm({ action }: Props) {
 
   return (
     <div className="grid gap-4">
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-4 sm:grid-cols-[1fr_auto_auto] sm:items-start">
-        <div className="grid gap-1.5">
-          <Label htmlFor="invite-email">Email</Label>
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid max-w-2xl gap-5">
+        {formError ? <FormErrorBanner message={formError} /> : null}
+        <FormField id="invite-email" label="Email" required error={errors.email?.message}>
           <Input
             id="invite-email"
             type="email"
@@ -79,14 +80,8 @@ export function InviteForm({ action }: Props) {
             aria-describedby={errors.email ? "invite-email-error" : undefined}
             {...register("email")}
           />
-          {errors.email?.message ? (
-            <p id="invite-email-error" role="alert" className="text-sm text-destructive">
-              {errors.email.message}
-            </p>
-          ) : null}
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="invite-role">Role</Label>
+        </FormField>
+        <FormField id="invite-role" label="Role" error={errors.role?.message}>
           <Controller
             control={control}
             name="role"
@@ -96,7 +91,13 @@ export function InviteForm({ action }: Props) {
                 value={field.value ?? "member"}
                 onValueChange={(value) => field.onChange(value ?? "member")}
               >
-                <SelectTrigger id="invite-role" className="w-36" onBlur={field.onBlur}>
+                <SelectTrigger
+                  id="invite-role"
+                  className="w-full"
+                  onBlur={field.onBlur}
+                  aria-invalid={errors.role ? true : undefined}
+                  aria-describedby={errors.role ? "invite-role-error" : undefined}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -109,27 +110,16 @@ export function InviteForm({ action }: Props) {
               </Select>
             )}
           />
-          {errors.role?.message ? (
-            <p role="alert" className="text-sm text-destructive">
-              {errors.role.message}
-            </p>
-          ) : null}
-        </div>
-        <div className="sm:pt-[1.375rem]">
+        </FormField>
+        <FormActions>
           <Button type="submit" disabled={isSubmitting}>
             {isSubmitting ? "Creating..." : "Create invite"}
           </Button>
-        </div>
+        </FormActions>
       </form>
 
-      {formError ? (
-        <p role="alert" className="text-sm text-destructive">
-          {formError}
-        </p>
-      ) : null}
-
       {token ? (
-        <div className="grid gap-2 rounded-lg border bg-muted/40 p-3" role="status">
+        <div className="grid max-w-2xl gap-2 rounded-xl border bg-muted/40 p-4" role="status">
           <p className="text-sm font-medium">Invite created. Share this link:</p>
           <div className="flex flex-wrap items-center gap-2">
             <code className="break-all rounded bg-background px-2 py-1 text-xs">

@@ -8,6 +8,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
+import {
+  FORM_CLASS,
+  FormActions,
+  FormErrorBanner,
+  FormSection,
+  RequiredNote,
+} from "@/components/layout/form-kit";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -136,14 +143,12 @@ export function LeaseForm({
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-5">
-      {formError ? (
-        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {formError}
-        </p>
-      ) : null}
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className={FORM_CLASS}>
+      {formError ? <FormErrorBanner message={formError} /> : null}
+      <RequiredNote />
 
-      <FormField id="property_id" label="Property" error={fieldError("property_id")}>
+      <FormSection legend="Who and where">
+      <FormField id="property_id" label="Property" required error={fieldError("property_id")}>
         <Controller
           control={control}
           name="property_id"
@@ -173,7 +178,7 @@ export function LeaseForm({
         ) : null}
       </FormField>
 
-      <FormField id="primary_tenant_id" label="Tenant" error={fieldError("primary_tenant_id")}>
+      <FormField id="primary_tenant_id" label="Tenant" required error={fieldError("primary_tenant_id")}>
         <Controller
           control={control}
           name="primary_tenant_id"
@@ -210,42 +215,16 @@ export function LeaseForm({
         ) : null}
       </FormField>
 
-      <div className="grid gap-5 sm:grid-cols-2">
-        <FormField id="start_date" label="Start date" error={fieldError("start_date")}>
+      </FormSection>
+
+      <FormSection legend="Term">
+        <FormField id="start_date" label="Start date" required error={fieldError("start_date")}>
           <Input {...register("start_date")} {...inputProps("start_date")} type="date" />
         </FormField>
         <FormField id="end_date" label="End date (optional)" error={fieldError("end_date")}>
           <Input {...register("end_date")} {...inputProps("end_date")} type="date" />
         </FormField>
-      </div>
-
-      <div className="grid gap-5 sm:grid-cols-3">
-        <FormField id="monthly_rent" label="Monthly rent (USD)" error={fieldError("monthly_rent")}>
-          <Input
-            {...register("monthly_rent")}
-            {...inputProps("monthly_rent")}
-            inputMode="decimal"
-            placeholder="0.00"
-          />
-        </FormField>
-        <FormField id="due_day" label="Due day (1-28)" error={fieldError("due_day")}>
-          <Input {...register("due_day")} {...inputProps("due_day")} inputMode="numeric" placeholder="1" />
-        </FormField>
-        <FormField
-          id="security_deposit"
-          label="Security deposit (USD)"
-          error={fieldError("security_deposit")}
-        >
-          <Input
-            {...register("security_deposit")}
-            {...inputProps("security_deposit")}
-            inputMode="decimal"
-            placeholder="0.00"
-          />
-        </FormField>
-      </div>
-
-      <FormField id="status" label="Status" error={fieldError("status")}>
+        <FormField id="status" label="Status" error={fieldError("status")}>
         <Controller
           control={control}
           name="status"
@@ -269,16 +248,54 @@ export function LeaseForm({
           )}
         />
       </FormField>
+      </FormSection>
 
-      <FormField id="notes" label="Notes (optional)" error={fieldError("notes")}>
-        <Textarea
-          {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
-          {...inputProps("notes")}
-          rows={4}
-        />
-      </FormField>
+      <FormSection legend="Rent and notes">
+        <FormField id="monthly_rent" label="Monthly rent (USD)" required error={fieldError("monthly_rent")}>
+          <Input
+            {...register("monthly_rent")}
+            {...inputProps("monthly_rent")}
+            inputMode="decimal"
+            placeholder="0.00"
+          />
+        </FormField>
+        <FormField
+          id="due_day"
+          label="Due day"
+          required
+          helper="Day of the month rent is due, from 1 to 28."
+          error={fieldError("due_day")}
+        >
+          <Input
+            {...register("due_day")}
+            {...inputProps("due_day")}
+            aria-describedby={errors.due_day ? "due_day-hint due_day-error" : "due_day-hint"}
+            inputMode="numeric"
+            placeholder="1"
+          />
+        </FormField>
+        <FormField
+          id="security_deposit"
+          label="Security deposit (USD, optional)"
+          error={fieldError("security_deposit")}
+        >
+          <Input
+            {...register("security_deposit")}
+            {...inputProps("security_deposit")}
+            inputMode="decimal"
+            placeholder="0.00"
+          />
+        </FormField>
+        <FormField id="notes" label="Notes (optional)" error={fieldError("notes")}>
+          <Textarea
+            {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
+            {...inputProps("notes")}
+            rows={4}
+          />
+        </FormField>
+      </FormSection>
 
-      <div className="flex gap-3">
+      <FormActions>
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? "Saving..." : lease ? "Save changes" : "Create lease"}
         </Button>
@@ -289,7 +306,7 @@ export function LeaseForm({
         >
           Cancel
         </Button>
-      </div>
+      </FormActions>
     </form>
   );
 }
