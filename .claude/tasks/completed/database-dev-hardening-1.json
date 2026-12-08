@@ -1,0 +1,16 @@
+{
+  "agent": "database-dev",
+  "task_id": "hardening-1",
+  "status": "DONE",
+  "summary": "Migration revokes client DML/TRUNCATE on the three audit tables and TRUNCATE/REFERENCES/TRIGGER on all public tables; test 02 #17 dates and test 04 bucket role fixed; test 04 gained a truncate assertion (plan 83).",
+  "artifacts": [
+    "supabase/migrations/20261212000001_harden_audit_table_grants.sql",
+    "supabase/tests/02_phase2_tenants_leases.test.sql",
+    "supabase/tests/04_phase4_expenses_reports.test.sql"
+  ],
+  "warnings": [
+    "Nothing was executed (no shell): migration and tests not run.",
+    "src/types/supabase.ts not regenerated (grants only).",
+    "alter default privileges deliberately omitted: Supabase's defaults are likely global (not schema-scoped), so a schema-level revoke may be a no-op; tables created later need the revoke repeated."
+  ]
+}

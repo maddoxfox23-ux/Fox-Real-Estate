@@ -1,5 +1,5 @@
 begin;
-select plan(82);
+select plan(83);
 
 -- Fixtures (as postgres, bypassing RLS)
 insert into public.accounts (id, name, created_by) values
@@ -138,10 +138,14 @@ select is((select count(*)::int from public.report_property_pnl('2027-01-01', '2
 select is((select count(*)::int from public.report_expense_categories('2027-01-01', '2027-01-31') where account_id = 'bbbbbbbb-0000-0000-0000-000000000002'), 0, 'category report hides B rows from A');
 
 -- storage: bucket and policies (7)
+-- storage.buckets is not visible to the authenticated role, so read it as the privileged session role.
+reset role;
 select is((select public from storage.buckets where id = 'receipts'), false, 'receipts bucket is private');
 select is((select file_size_limit from storage.buckets where id = 'receipts'), 5242880::bigint, 'receipts bucket size limit is 5 MB');
 select is((select array(select unnest(allowed_mime_types) order by 1) from storage.buckets where id = 'receipts'),
           array['application/pdf', 'image/jpeg', 'image/png', 'image/webp']::text[], 'receipts bucket mime types');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"user_a","role":"authenticated"}';
 select is((select count(*)::int from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'receipts_select_members'), 1, 'policy receipts_select_members exists');
 select is((select count(*)::int from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'receipts_insert_members'), 1, 'policy receipts_insert_members exists');
 select is((select count(*)::int from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'receipts_update_members'), 1, 'policy receipts_update_members exists');
@@ -214,6 +218,9 @@ select is((select count(*)::int from public.expense_audit where account_id = 'aa
 select is((select count(*)::int from storage.objects where bucket_id = 'receipts' and name like 'aaaaaaaa-0000-0000-0000-000000000001/%'), 0, 'user_b sees no A receipt objects');
 select is((select count(*)::int from storage.objects where bucket_id = 'receipts' and name like 'bbbbbbbb-0000-0000-0000-000000000002/%'), 1, 'user_b sees own receipt object');
 select is((select count(*)::int from public.report_property_pnl('2027-01-01', '2027-01-31') where account_id = 'aaaaaaaa-0000-0000-0000-000000000001'), 0, 'user_b sees no A report rows');
+
+-- TRUNCATE privilege revoked from client roles (1)
+select throws_ok($$truncate public.properties$$, '42501', null, 'authenticated cannot truncate tables');
 
 select * from finish();
 rollback;

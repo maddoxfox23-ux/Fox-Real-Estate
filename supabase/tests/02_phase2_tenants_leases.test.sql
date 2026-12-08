@@ -66,8 +66,9 @@ select throws_ok($$delete from public.rent_payment_audit$$, '42501', null, 'audi
 
 -- composite FKs (2)
 select throws_ok(
-  $$insert into public.leases (account_id, property_id, primary_tenant_id, start_date, monthly_rent_cents, due_day, created_by)
-    values ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-1111-0000-0000-000000000001', 'aaaaaaaa-2222-0000-0000-000000000001', '2030-01-01', 1000, 1, 'user_a')$$,
+  -- finite past range ending before B's lease (2026-10-01) so leases_no_overlap cannot fire first
+  $$insert into public.leases (account_id, property_id, primary_tenant_id, start_date, end_date, monthly_rent_cents, due_day, created_by)
+    values ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-1111-0000-0000-000000000001', 'aaaaaaaa-2222-0000-0000-000000000001', '2020-01-01', '2020-12-31', 1000, 1, 'user_a')$$,
   '23503', null, 'lease in A cannot point at B property');
 select throws_ok(
   $$insert into public.leases (account_id, property_id, primary_tenant_id, start_date, monthly_rent_cents, due_day, created_by)
