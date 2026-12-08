@@ -1,4 +1,4 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { formatMonth } from "@/lib/format";
 import type { CalendarDay } from "@/lib/validations/booking";
@@ -18,12 +18,17 @@ function longDate(day: CalendarDay): string {
   return `${monthName} ${day.dayOfMonth}, ${year}`;
 }
 
+/** True when the night belongs to an unpaid online hold. */
+function isPendingNight(night: NonNullable<CalendarDay["night"]>): boolean {
+  return night.pending === true;
+}
+
 function cellLabel(day: CalendarDay): string {
   const base = longDate(day);
   const parts: string[] = [];
   if (day.night) {
     parts.push(
-      `booked by ${day.night.guestName}${day.night.isCheckIn ? ", check-in" : ""}`,
+      `${isPendingNight(day.night) ? "pending payment, " : ""}booked by ${day.night.guestName}${day.night.isCheckIn ? ", check-in" : ""}`,
     );
   } else {
     parts.push("available, start a booking");
@@ -100,7 +105,11 @@ export function BookingCalendar({
                   {day.night ? (
                     <>
                       <span className="rounded bg-primary px-1 py-0.5 text-[11px] font-semibold text-primary-foreground">
-                        {day.night.isCheckIn ? "Check-in" : "Booked"}
+                        {isPendingNight(day.night)
+                          ? "Pending payment"
+                          : day.night.isCheckIn
+                            ? "Check-in"
+                            : "Booked"}
                       </span>
                       <span className="truncate font-medium">{day.night.guestName}</span>
                     </>

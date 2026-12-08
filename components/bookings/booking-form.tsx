@@ -26,7 +26,6 @@ import {
 } from "@/components/ui/select";
 import { formatCents } from "@/lib/format";
 import {
-  BOOKING_STATUS_LABELS,
   bookingFormSchema,
   bookingStatusSchema,
   nightsBetween,
@@ -59,10 +58,13 @@ const FIELD_NAMES: ReadonlyArray<FieldPath<BookingFormInput>> = [
   "notes",
 ];
 
-const STATUS_ITEMS = bookingStatusSchema.options.map((value) => ({
-  value,
-  label: BOOKING_STATUS_LABELS[value],
-}));
+// Staff can only set confirmed or cancelled; online-booking states are managed by checkout.
+const STATUS_ITEMS = bookingStatusSchema.options
+  .filter((value) => value === "confirmed" || value === "cancelled")
+  .map((value) => ({
+    value,
+    label: value === "confirmed" ? "Confirmed" : "Cancelled",
+  }));
 
 function centsToDollars(cents: number): string {
   return (cents / 100).toFixed(2);
@@ -82,7 +84,10 @@ export function BookingForm({
   const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
 
-  const propertyItems = properties.map((p) => ({ value: p.id, label: p.name }));
+  const isOnlineState =
+    booking !== undefined && booking.status !== "confirmed" && booking.status !== "cancelled";
+
+  const propertyItems =properties.map((p) => ({ value: p.id, label: p.name }));
 
   const initialPropertyId =
     booking?.property_id ??
@@ -110,7 +115,7 @@ export function BookingForm({
       nightly_rate: booking ? centsToDollars(booking.nightly_rate_cents) : "",
       total: booking ? centsToDollars(booking.total_cents) : "",
       guest_count: booking?.guest_count?.toString() ?? "1",
-      status: booking?.status ?? "confirmed",
+      status: booking?.status === "cancelled" ? "cancelled" : "confirmed",
       notes: booking?.notes ?? "",
     },
   });
@@ -293,6 +298,17 @@ export function BookingForm({
       </FormSection>
 
       <FormSection legend="Status and notes">
+      {isOnlineState ? (
+        <div className="grid gap-1.5">
+          <p className="text-sm font-medium">Status</p>
+          <p className="text-sm">
+            {booking?.status === "pending_payment" ? "Pending payment" : "Expired"}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Online booking awaiting payment. Its status changes automatically when the guest pays or the hold runs out.
+          </p>
+        </div>
+      ) : (
       <FormField id="status" label="Status" error={fieldError("status")}>
         <Controller
           control={control}
@@ -317,6 +333,7 @@ export function BookingForm({
           )}
         />
       </FormField>
+      )}
 
       <FormField id="notes" label="Notes (optional)" error={fieldError("notes")}>
         <Textarea

@@ -54,6 +54,14 @@ export default async function BookingDetailPage({
         }
       />
 
+      {booking.status !== "confirmed" && booking.status !== "cancelled" ? (
+        <p role="note" className="rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+          {booking.status === "pending_payment"
+            ? "Online booking awaiting payment. The dates are held for the guest and this booking confirms automatically once they pay."
+            : "This online booking expired before payment was received. The dates are free again."}
+        </p>
+      ) : null}
+
       <section aria-label="Booking details" className="grid gap-3">
         <h2 className="text-lg font-semibold tracking-tight">Booking details</h2>
         <Card className="px-4 sm:px-5">

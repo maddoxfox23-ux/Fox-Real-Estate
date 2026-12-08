@@ -80,6 +80,9 @@ const taxPercentSchema = z
   });
 
 /** Dollars -> cents. required: must be > 0. */
+// Stripe cannot charge more than $999,999.99; keep listing prices far below that.
+const MAX_LISTING_PRICE_CENTS = 10_000_000;
+
 function centsField(required: boolean, message: string) {
   return z
     .union([z.string(), z.number(), z.null()], { error: message })
@@ -95,6 +98,10 @@ function centsField(required: boolean, message: string) {
       const result = dollarsToCents(value);
       if (!result.ok) {
         ctx.issues.push({ code: "custom", message: result.message, input: value } satisfies Issue);
+        return z.NEVER;
+      }
+      if (result.cents > MAX_LISTING_PRICE_CENTS) {
+        ctx.issues.push({ code: "custom", message: "Enter an amount of $100,000 or less", input: value } satisfies Issue);
         return z.NEVER;
       }
       if (required && result.cents <= 0) {

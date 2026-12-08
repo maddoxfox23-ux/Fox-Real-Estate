@@ -1,0 +1,25 @@
+{
+  "agent": "frontend-dev",
+  "task_id": "phase5b",
+  "status": "DONE",
+  "summary": "Built the public booking card, Stripe-redirect checkout flow, confirmation page with auto-refresh, and staff-side handling of pending_payment and expired bookings.",
+  "artifacts": [
+    "components/stays/booking-form.tsx",
+    "components/stays/confirmation-refresher.tsx",
+    "app/(public)/stays/[slug]/page.tsx",
+    "app/(public)/stays/confirmation/page.tsx",
+    "components/bookings/booking-status-badge.tsx",
+    "components/bookings/booking-form.tsx",
+    "components/bookings/booking-calendar.tsx",
+    "app/(pages)/bookings/[id]/page.tsx"
+  ],
+  "warnings": [
+    "Assumes lib/validations/checkout.ts exports checkoutSchema, CheckoutInput, nightsBetween (returns number), computeQuote, BookingConfirmation exactly per contract; checkoutSchema itself is not used client-side (plain controlled state, server validates).",
+    "Assumes actions/public-checkout.ts exports createCheckout and getBookingConfirmation per contract.",
+    "lib/validations/booking.ts still showed 2 statuses when read; backend must widen bookingStatusSchema/BOOKING_STATUS_LABELS to 4 values. UI code is written to compile either way.",
+    "CalendarDay.night in lib/validations/booking.ts has no status field. Calendar reads an optional night.status; backend should add status ('confirmed'|'pending_payment') to getPropertyCalendar nights for the 'Pending payment' label to appear on the grid (the table below it already shows the badge).",
+    "listBookings views (backend) must include pending_payment in 'upcoming' and expired in 'cancelled'; no frontend change needed.",
+    "BookingConfirmation has no slug, so expired/cancelled state links to /stays rather than the specific listing.",
+    "Min-nights is not enforced client-side (not in the props contract); server enforces."
+  ]
+}

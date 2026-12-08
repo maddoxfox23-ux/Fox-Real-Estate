@@ -1,4 +1,4 @@
-import { z } from "zod";
+﻿import { z } from "zod";
 import type { Tables } from "@/src/types/supabase";
 import {
   isoDateSchema,
@@ -10,6 +10,8 @@ import {
 
 export const bookingStatusSchema = z.enum(["confirmed", "cancelled"]);
 export type BookingStatus = z.infer<typeof bookingStatusSchema>;
+// Every status the database can hold (staff can only set the two above; the others come from online checkout).
+export type StoredBookingStatus = BookingStatus | "pending_payment" | "expired";
 
 export const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {
   confirmed: "Confirmed",
@@ -106,7 +108,8 @@ export type CalendarDay = {
   weekday: number;
   isToday: boolean;
   isPast: boolean;
-  night: { bookingId: string; guestName: string; isCheckIn: boolean } | null;
+  /** pending = unpaid online hold (status pending_payment); show it labelled, not as a confirmed stay. */
+  night: { bookingId: string; guestName: string; isCheckIn: boolean; pending?: boolean } | null;
   checkOut: { bookingId: string; guestName: string } | null;
 };
 

@@ -469,6 +469,12 @@ export type Database = {
           created_by: string
           created_at: string
           updated_at: string
+          source: 'staff' | 'public'
+          hold_expires_at: string | null
+          stripe_checkout_session_id: string | null
+          stripe_payment_intent_id: string | null
+          cleaning_fee_cents: number
+          tax_cents: number
         }
         Insert: {
           id?: string
@@ -487,6 +493,12 @@ export type Database = {
           created_by: string
           created_at?: string
           updated_at?: string
+          source?: 'staff' | 'public'
+          hold_expires_at?: string | null
+          stripe_checkout_session_id?: string | null
+          stripe_payment_intent_id?: string | null
+          cleaning_fee_cents?: number
+          tax_cents?: number
         }
         Update: {
           id?: string
@@ -505,6 +517,12 @@ export type Database = {
           created_by?: string
           created_at?: string
           updated_at?: string
+          source?: 'staff' | 'public'
+          hold_expires_at?: string | null
+          stripe_checkout_session_id?: string | null
+          stripe_payment_intent_id?: string | null
+          cleaning_fee_cents?: number
+          tax_cents?: number
         }
         Relationships: [
           {
@@ -538,6 +556,7 @@ export type Database = {
           edited_by: string | null
           created_at: string
           updated_at: string
+          stripe_payment_intent_id: string | null
         }
         Insert: {
           id?: string
@@ -553,6 +572,7 @@ export type Database = {
           edited_by?: string | null
           created_at?: string
           updated_at?: string
+          stripe_payment_intent_id?: string | null
         }
         Update: {
           id?: string
@@ -568,6 +588,7 @@ export type Database = {
           edited_by?: string | null
           created_at?: string
           updated_at?: string
+          stripe_payment_intent_id?: string | null
         }
         Relationships: [
           {
@@ -814,6 +835,54 @@ export type Database = {
           },
         ]
       }
+      stripe_events: {
+        Row: {
+          event_id: string
+          type: string
+          received_at: string
+          processed_at: string | null
+          result: string | null
+          reason: string | null
+          booking_id: string | null
+        }
+        Insert: {
+          event_id: string
+          type: string
+          received_at?: string
+          processed_at?: string | null
+          result?: string | null
+          reason?: string | null
+          booking_id?: string | null
+        }
+        Update: {
+          event_id?: string
+          type?: string
+          received_at?: string
+          processed_at?: string | null
+          result?: string | null
+          reason?: string | null
+          booking_id?: string | null
+        }
+        Relationships: []
+      }
+      rate_limits: {
+        Row: {
+          key: string
+          window_start: string
+          hits: number
+        }
+        Insert: {
+          key: string
+          window_start: string
+          hits?: number
+        }
+        Update: {
+          key?: string
+          window_start?: string
+          hits?: number
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -966,6 +1035,91 @@ export type Database = {
           check_out: string
         }[]
       }
+      // Service-role only (EXECUTE revoked from anon/authenticated). Call from server-only code.
+      create_public_booking_hold: {
+        Args: {
+          p_slug: string
+          p_check_in: string
+          p_check_out: string
+          p_guests: number
+          p_name: string
+          p_email: string
+          p_phone?: string | null
+          p_hold_minutes?: number
+          p_ip_hash?: string | null
+        }
+        Returns: {
+          booking_id: string | null
+          error_code: string | null
+          property_title: string | null
+          nights: number | null
+          nightly_rate_cents: number | null
+          cleaning_fee_cents: number | null
+          subtotal_cents: number | null
+          tax_cents: number | null
+          total_cents: number | null
+          hold_expires_at: string | null
+        }[]
+      }
+      attach_checkout_session: {
+        Args: {
+          p_booking_id: string
+          p_session_id: string
+        }
+        Returns: boolean
+      }
+      confirm_booking_payment: {
+        Args: {
+          p_event_id: string
+          p_session_id: string | null
+          p_payment_intent_id: string
+          p_amount_cents: number
+          p_event_type?: string
+          p_booking_id?: string | null
+        }
+        Returns: {
+          result: string
+          reason: string | null
+          booking_id: string | null
+          guest_email: string | null
+        }[]
+      }
+      release_booking_hold: {
+        Args: {
+          p_booking_id?: string | null
+          p_session_id?: string | null
+        }
+        Returns: boolean
+      }
+      expire_stale_holds: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      get_booking_for_confirmation: {
+        Args: {
+          p_booking_id: string
+          p_email?: string | null
+        }
+        Returns: {
+          booking_id: string
+          status: string
+          property_title: string
+          city: string
+          state: string
+          check_in: string
+          check_out: string
+          check_in_time: string
+          check_out_time: string
+          guests: number
+          guest_name: string
+          nights: number
+          nightly_rate_cents: number
+          cleaning_fee_cents: number
+          tax_cents: number
+          total_cents: number
+          hold_expires_at: string | null
+        }[]
+      }
     }
     Enums: {
       account_role: 'owner' | 'member'
@@ -974,7 +1128,7 @@ export type Database = {
       property_status: 'active' | 'vacant' | 'under_renovation' | 'sold'
       lease_status: 'upcoming' | 'active' | 'ended'
       payment_method: 'cash' | 'check' | 'transfer' | 'other'
-      booking_status: 'confirmed' | 'cancelled'
+      booking_status: 'confirmed' | 'cancelled' | 'pending_payment' | 'expired'
       booking_payment_kind: 'deposit' | 'payment' | 'refund'
     }
     CompositeTypes: {
@@ -1006,7 +1160,7 @@ export const Constants = {
       property_status: ['active', 'vacant', 'under_renovation', 'sold'],
       lease_status: ['upcoming', 'active', 'ended'],
       payment_method: ['cash', 'check', 'transfer', 'other'],
-      booking_status: ['confirmed', 'cancelled'],
+      booking_status: ['confirmed', 'cancelled', 'pending_payment', 'expired'],
       booking_payment_kind: ['deposit', 'payment', 'refund'],
     },
   },

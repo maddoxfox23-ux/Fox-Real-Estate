@@ -6,6 +6,9 @@ const isPublicRoute = createRouteMatcher([
   "/sign-up(.*)",
   "/stays",
   "/stays/(.*)",
+  // These authenticate themselves (Stripe signature / CRON_SECRET bearer token).
+  "/api/stripe/webhook",
+  "/api/cron/(.*)",
 ]);
 
 export default clerkMiddleware(async (auth, req) => {

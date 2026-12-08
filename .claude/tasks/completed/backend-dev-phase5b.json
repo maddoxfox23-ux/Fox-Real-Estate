@@ -1,0 +1,49 @@
+{
+  "agent": "backend-dev",
+  "task_id": "phase5b",
+  "status": "DONE",
+  "summary": "Built Stripe checkout backend: confined service-role admin client, Stripe client, client-safe checkout schema/quote, createCheckout + getBookingConfirmation actions, signed webhook route, cron expire-holds route, public middleware entries, staff calendar pending holds, env.example.",
+  "artifacts": [
+    "lib/supabase/admin.ts",
+    "lib/stripe/client.ts",
+    "lib/validations/checkout.ts",
+    "actions/public-checkout.ts",
+    "app/api/stripe/webhook/route.ts",
+    "app/api/cron/expire-holds/route.ts",
+    "middleware.ts",
+    "actions/bookings.ts (getPropertyCalendar shows pending holds)",
+    "lib/validations/booking.ts (CalendarDay.night.pending?)",
+    "env.example",
+    ".claude/tasks/completed/api-contract.md"
+  ],
+  "env_vars": {
+    "STRIPE_SECRET_KEY": "Stripe test secret key (sk_test_...)",
+    "STRIPE_WEBHOOK_SECRET": "whsec_... printed by `stripe listen`",
+    "NEXT_PUBLIC_SITE_URL": "e.g. http://localhost:3000 (no trailing slash)",
+    "SUPABASE_SERVICE_ROLE_KEY": "server-only",
+    "CRON_SECRET": "long random string"
+  },
+  "how_to_test_locally": [
+    "Apply migrations 20261214000001 then 20261214000002.",
+    "Put the five env vars in .env.local (owner does this; Claude never touches it).",
+    "npm run dev",
+    "In another terminal: stripe listen --forward-to localhost:3000/api/stripe/webhook (copy the printed whsec_ into STRIPE_WEBHOOK_SECRET and restart npm run dev).",
+    "Book a published stay and pay with test card 4242 4242 4242 4242, any future expiry, any CVC. The webhook confirms the booking; confirmation page changes from Processing to Confirmed.",
+    "Declined card 4000 0000 0000 0002: no booking is confirmed; hold lapses/expires.",
+    "Replay: stripe events resend <evt_id> makes no duplicate (duplicate_event -> 200).",
+    "Cron by hand: curl -H \"Authorization: Bearer <CRON_SECRET>\" http://localhost:3000/api/cron/expire-holds"
+  ],
+  "decisions": [
+    "Hold is 32 minutes; Stripe session expires 31 minutes after creation (Stripe minimum is 30), so Stripe expiry is always inside the hold.",
+    "Honeypot hit returns generic error without any DB call.",
+    "Line items must sum exactly to the DB total_cents or the hold is released and checkout fails.",
+    "If attach_checkout_session fails the Stripe session is expired and the hold released."
+  ],
+  "warnings": [
+    "NOT RUN: no shell. Run npx tsc --noEmit and npm run lint. Stripe v23 type names (Stripe.Checkout.SessionCreateParams.LineItem, Stripe.Event narrowing) were written from memory; fix any tsc complaints there first.",
+    "Status filters: all app queries in actions/bookings.ts, actions/reports.ts and actions/booking-payments.ts were already confirmed-only or SQL RPCs (no neq cancelled found). I had no grep, so I read only those files; report_property_pnl income is in SQL (database-dev's area) and should be checked to count only confirmed bookings.",
+    "needs_refund: the ledger marks the event processed before the refund call, so if the Stripe refund fails a Stripe retry returns duplicate_event and will NOT retry the refund. The failure is logged loudly (REFUND FAILED) for manual refund in the Stripe dashboard.",
+    "Frontend must create /stays/confirmation (success_url) and handle CalendarDay.night.pending and 4-value booking status.",
+    "guests must be a JS number in CheckoutInput (not a string)."
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "agent": "database-dev",
+  "task_id": "phase5b",
+  "status": "DONE",
+  "summary": "Added online-checkout columns and statuses to bookings, the stripe_events ledger and rate_limits table, and six service_role-only SECURITY DEFINER functions (hold, attach session, confirm payment, release, sweep, confirmation lookup). Written but NOT applied or run (no shell).",
+  "artifacts": [
+    "supabase/migrations/20261214000001_phase5b_booking_status_values.sql",
+    "supabase/migrations/20261214000002_phase5b_checkout.sql",
+    "supabase/tests/06_checkout.test.sql",
+    "supabase/debug/06_checkout.debug.sql",
+    "src/types/supabase.ts"
+  ],
+  "apply_order": "Run file ...000001 FIRST and let it finish (own transaction), then ...000002. Two files because Postgres cannot use a new enum value in the transaction that adds it.",
+  "calling_convention": "All six functions: supabase.rpc(name, args) with the SERVICE-ROLE client only (lib/supabase/admin.ts). EXECUTE is revoked from public/anon/authenticated. All return rows as arrays (supabase-js: data[0]) except boolean/integer ones. Money is integer cents (bigint -> number). Dates are 'YYYY-MM-DD'.",
+  "functions": {
+    "create_public_booking_hold": {
+      "args": "p_slug text, p_check_in date, p_check_out date, p_guests integer, p_name text, p_email text, p_phone text default null, p_hold_minutes integer default 30, p_ip_hash text default null",
+      "returns": "ONE row: booking_id uuid, error_code text, property_title text, nights integer, nightly_rate_cents bigint, cleaning_fee_cents bigint, subtotal_cents bigint, tax_cents bigint, total_cents bigint, hold_expires_at timestamptz. error_code is null on success; on failure every other column is null.",
+      "error_codes": {
+        "invalid_input": "missing/blank name (1-200 chars, no control chars), malformed or >254 char email, phone >40 chars, guests < 1, null args, ip_hash >128 chars",
+        "invalid_dates": "check_out is not after check_in",
+        "dates_in_past": "check_in earlier than today (UTC)",
+        "too_many_nights": "more than 60 nights",
+        "not_found": "unknown slug, unpublished, or not a short-term rental (indistinguishable on purpose)",
+        "too_many_guests": "guests > property max_guests",
+        "rate_limited": "more than 5 attempts per email per hour, more than 10 per ip_hash per hour, or 3 live holds already for that email",
+        "dates_unavailable": "overlaps a confirmed or live pending booking (race-safe via the EXCLUDE constraint); UI text: 'Those dates were just taken.'"
+      },
+      "pricing": "subtotal = nights x nightly_rate + cleaning_fee; tax = round(subtotal x tax_percent / 100); total = subtotal + tax (tax applies to the cleaning fee too). Never taken from the client.",
+      "notes": "p_hold_minutes is clamped to 30-120 (hold_minutes setting table does not exist yet; backend passes the value). Email is stored lower-cased. Stale pending holds on the same property are expired first. Send the Stripe session expires_at = hold_expires_at (min 30 min)."
+    },
+    "attach_checkout_session": {
+      "args": "p_booking_id uuid, p_session_id text",
+      "returns": "boolean: true if stored; false if booking missing / no longer pending_payment / already has a different session. A session id already used by another booking raises SQLSTATE 23505."
+    },
+    "confirm_booking_payment": {
+      "args": "p_event_id text, p_session_id text, p_payment_intent_id text, p_amount_cents bigint, p_event_type text default 'checkout.session.completed', p_booking_id uuid default null",
+      "returns": "ONE row: result text, reason text|null, booking_id uuid|null, guest_email text|null",
+      "result_values": {
+        "confirmed": "status set to confirmed and one booking_payments row recorded (kind payment, method other, created_by system:stripe, stripe_payment_intent_id). Send confirmation email to guest_email.",
+        "already_confirmed": "same payment intent already confirmed this booking (new event id for same payment); nothing changed",
+        "duplicate_event": "event id already in stripe_events; nothing changed; answer Stripe 200",
+        "needs_refund": "booking NOT confirmed; backend must refund p_payment_intent_id in full and notify. reason is one of dates_unavailable (hold expired and dates re-taken), amount_mismatch (p_amount_cents <> booking total), booking_cancelled, duplicate_payment. Event is recorded as processed (answer Stripe 200).",
+        "not_found": "no booking for that session/booking id. NOTHING is recorded (event row removed): answer Stripe with 5xx so it retries (webhook may have beaten attach_checkout_session).",
+        "invalid_input": "blank event id / payment intent, amount <= 0, or neither session id nor booking id"
+      },
+      "notes": "Pass metadata.booking_id as p_booking_id as a fallback lookup (only used when no booking has p_session_id and the booking has no different session). A pending hold whose time lapsed but is not yet swept, or an expired booking whose dates are still free, is confirmed. Everything runs in one transaction; the ledger row (stripe_events) stores result/reason/booking_id."
+    },
+    "release_booking_hold": {
+      "args": "p_booking_id uuid default null, p_session_id text default null",
+      "returns": "boolean: true if a pending_payment public hold was set to expired. Give id, session or both (both must match). Use for checkout.session.expired and when creating the Stripe session fails."
+    },
+    "expire_stale_holds": {
+      "args": "none",
+      "returns": "integer: number of pending_payment bookings whose hold_expires_at passed, now status expired. Also deletes rate_limits rows older than 2 days. For /api/cron/expire-holds."
+    },
+    "get_booking_for_confirmation": {
+      "args": "p_booking_id uuid, p_email text default null",
+      "returns": "0 or 1 row: booking_id uuid, status text ('pending_payment'|'confirmed'|'expired'|'cancelled'), property_title text, city text, state text, check_in date, check_out date (exclusive), check_in_time time, check_out_time time, guests integer, guest_name text, nights integer, nightly_rate_cents bigint, cleaning_fee_cents bigint, tax_cents bigint, total_cents bigint, hold_expires_at timestamptz|null",
+      "notes": "Only source='public' bookings. The booking id (random uuid) is the confirmation-page token. If p_email is given it must match (case-insensitive) or no row is returned. No email, phone, street address, account id or Stripe ids returned."
+    }
+  },
+  "tables_and_columns": {
+    "bookings (new)": "source text 'staff'|'public' default 'staff'; hold_expires_at timestamptz (required when status = pending_payment); stripe_checkout_session_id text (unique where not null); stripe_payment_intent_id text (unique where not null); cleaning_fee_cents bigint default 0; tax_cents bigint default 0. guest_phone already existed.",
+    "booking_status enum": "confirmed | cancelled | pending_payment | expired",
+    "overlap_rule": "bookings_no_overlap EXCLUDE now applies where status <> 'cancelled' AND status <> 'expired' (so confirmed and pending_payment block, as do staff bookings).",
+    "booking_payments (new)": "stripe_payment_intent_id text, unique where not null and kind = 'payment'. Online payments: kind 'payment', method 'other', created_by 'system:stripe'. No refund columns yet (5c).",
+    "stripe_events": "event_id text PK, type text, received_at, processed_at, result, reason, booking_id. RLS on, no policies, all privileges revoked from public/anon/authenticated/service_role (only the definer functions touch it).",
+    "rate_limits": "key text, window_start timestamptz, hits integer, PK(key, window_start). Same lockdown as stripe_events."
+  },
+  "changed_existing_functions": {
+    "public_stay_unavailable_dates": "Same signature/columns. Now returns confirmed bookings plus pending_payment holds whose hold_expires_at > now(). expired and cancelled never appear; a lapsed-but-unswept hold is treated as free (so guests are not blocked until the hourly cron).",
+    "booking_balances": "balance_due_cents is 0 for cancelled, expired and pending_payment bookings.",
+    "booking_month_stats": "Counts only status = 'confirmed' (pending holds and expired are not occupancy or revenue)."
+  },
+  "decisions": [
+    "Two migration files because ALTER TYPE ADD VALUE values cannot be used in the same transaction.",
+    "Rejections are returned as rows with error_code (not exceptions) so rate-limit counters persist and the backend never parses SQL error text.",
+    "Payments reuse booking_payments with method 'other' (no new payment_method enum value) so existing UI maps keep compiling.",
+    "Service role is also stripped of direct privileges on stripe_events and rate_limits; it can only reach them through the functions.",
+    "Confirmation-page token is the booking id (random uuid); no separate public_token column was added."
+  ],
+  "warnings": [
+    "NOT RUN: no shell. Apply 20261214000001 then 20261214000002 in the SQL Editor, then run supabase test db (plan 60) or supabase/debug/06_checkout.debug.sql and send me any failures.",
+    "src/types/supabase.ts was hand-edited, not regenerated. booking_status now has 4 values: any frontend Record<BookingStatus, ...> map or exhaustive switch will fail tsc until it handles pending_payment and expired.",
+    "Other reports (e.g. report_property_pnl, dashboard queries written in app code) that read bookings with status <> 'cancelled' will include pending_payment/expired rows. I did not re-read report_property_pnl; backend-dev should filter on status = 'confirmed' in app queries, and I can adjust the SQL report on request.",
+    "No booking_settings table exists: hold minutes is a parameter (clamped 30-120); rate-limit numbers are constants inside create_public_booking_hold (5/email/h, 10/ip/h, 3 live holds/email, 60 nights max).",
+    "Tests use fixed 2031 dates; they start failing after 2030-12-31 only if the dates_in_past rule is hit, so update the year then.",
+    "Staff (authenticated) can still edit stripe/hold columns on bookings through the existing update policy; not locked down in this phase.",
+    "needs_refund does not record a refund row anywhere except the stripe_events ledger (result/reason/booking_id). Refund records and owner flagging are 5c.",
+    "check_in must be >= today in UTC (property timezone is not stored), so a US evening guest booking 'today' may be rejected as dates_in_past."
+  ]
+}

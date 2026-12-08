@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { ImageOff, Users } from "lucide-react";
 import { getStay, getStayUnavailableDates } from "@/actions/public-stays";
 import { AvailabilityCalendar } from "@/components/stays/availability-calendar";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { StayBookingForm } from "@/components/stays/booking-form";
+import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { formatCents } from "@/lib/format";
 
@@ -126,12 +127,14 @@ export default async function StayPage({ params }: { params: Promise<{ slug: str
               <li>Check-in: {formatTime(stay.checkInTime)}</li>
               <li>Check-out: {formatTime(stay.checkOutTime)}</li>
             </ul>
-            <Button disabled aria-describedby="booking-soon-note" className="w-full">
-              Booking opens soon
-            </Button>
-            <p id="booking-soon-note" className="text-xs text-muted-foreground">
-              Online booking is not available yet.
-            </p>
+            <StayBookingForm
+              slug={stay.slug}
+              nightlyRateCents={stay.nightlyRateCents}
+              cleaningFeeCents={stay.cleaningFeeCents}
+              taxPercent={stay.taxPercent}
+              maxGuests={stay.maxGuests}
+              unavailable={datesResult.ok ? datesResult.data : []}
+            />
           </Card>
           <Link href="/stays" className={buttonVariants({ variant: "ghost", className: "mt-3 w-full" })}>
             Browse other stays

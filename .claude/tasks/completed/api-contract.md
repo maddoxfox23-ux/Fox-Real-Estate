@@ -291,3 +291,41 @@ Signed URLs expire; do not cache pages/URLs longer than ~1h (render per request)
 | `reorderListingPhotos` | `(propertyId, orderedPhotoIds: string[]) => ActionResult<null>` | Sets sort_order = index. Ids must belong to the property (not necessarily all of them). "Photo not found" |
 
 Mutations revalidate `/properties/<id>/listing`, `/stays`, `/stays/<slug>`.
+
+---
+
+# Phase 5b: Stripe checkout
+
+Service-role key is now used, confined to `lib/supabase/admin.ts` (server-only), imported ONLY by `actions/public-checkout.ts`, `app/api/stripe/webhook/route.ts`, `app/api/cron/expire-holds/route.ts`, and used ONLY to call the six service-role RPCs. Stripe client: `lib/stripe/client.ts` (`getStripe()`, server-only). Never import either from `"use client"` files.
+
+## Middleware
+Also public (they authenticate themselves): `/api/stripe/webhook`, `/api/cron/(.*)`.
+
+## Client-safe module: `@/lib/validations/checkout`
+- `checkoutSchema`: `slug` (lowercase slug), `checkIn`, `checkOut` ("YYYY-MM-DD", checkOut > checkIn), `guests` (JS **number**, int 1-50), `name` (trimmed 1-200), `email` (trimmed, lowercased, valid, <=254), `phone?` (<=40), `website?` (honeypot; render a hidden field, leave empty). `CheckoutInput` (= z.input), `CheckoutValues`.
+- `nightsBetween(checkIn, checkOut): number` (0 if invalid). Note: different from the staff `nightsBetween` in `lib/validations/booking` (that one returns `number | null`).
+- `computeQuote({ nightlyRateCents, cleaningFeeCents, taxPercent, nights }): { subtotalCents, taxCents, totalCents }`. Same formula as the DB (subtotal = nights x rate + cleaning; tax = round(subtotal x pct / 100), half away from zero). Display only; the DB hold is authoritative and the guest is charged the DB total.
+- `BookingConfirmation`: `{ status: 'confirmed'|'pending_payment'|'expired'|'cancelled'; propertyTitle; city; state; checkIn; checkOut (exclusive); nights; guests; nightlyRateCents; cleaningFeeCents; taxCents; totalCents; checkInTime "HH:MM"; checkOutTime "HH:MM"; guestFirstName }`. Also `BookingConfirmationStatus`.
+
+## Server Actions: `@/actions/public-checkout` (no sign-in, never throw)
+| Action | Signature | Returns / errors |
+|---|---|---|
+| `createCheckout` | `(input: CheckoutInput) => ActionResult<{ url: string }>` | Redirect the browser to `url` (Stripe Checkout). Validation: "Please fix the highlighted fields" + `fieldErrors` keyed by field (`checkIn`, `checkOut`, `guests`, `name`, `email`, `phone`, `slug`). Honeypot filled: generic "Something went wrong. Please try again." Hold errors (show `error` verbatim): "Those dates were just taken. Please pick different dates." (dates_unavailable); "Too many attempts. Please try again later." (rate_limited); "Check-in can't be in the past. Please pick later dates." ; "That's more nights than we can book online (60 at most). Please choose a shorter stay."; "That's more guests than this stay allows. Please reduce the number of guests."; "This stay isn't available for booking."; "Check-out must be after check-in."; "Please check your details and try again."; Stripe failure: "We couldn't start the payment. Please try again." (hold released); otherwise generic. |
+| `getBookingConfirmation` | `(bookingId: string, sessionId: string) => ActionResult<BookingConfirmation \| null>` | `null` (ok) when ids malformed, Stripe session not found, session `metadata.booking_id` differs, or no such public booking. Display only: the booking is confirmed solely by the webhook, so poll/refresh while `status === 'pending_payment'` ("Processing..."). |
+
+Flow: Zod -> honeypot -> hold via DB (hold 32 min) -> Stripe Checkout Session (mode payment, usd, line items: "<title>: N nights" qty N x rate, "Cleaning fee" if > 0, "Taxes" if > 0, summing exactly to total; `expires_at` = now + 31 min, inside the 32 min hold; idempotency key `checkout-<bookingId>`; `client_reference_id` and `metadata.booking_id` = booking id) -> `attach_checkout_session`.
+- success_url: `${NEXT_PUBLIC_SITE_URL}/stays/confirmation?booking=<bookingId>&session_id={CHECKOUT_SESSION_ID}`
+- cancel_url: `${NEXT_PUBLIC_SITE_URL}/stays/<slug>`
+- The frontend must create `/stays/confirmation` (reads `booking` + `session_id` search params).
+
+## Route handlers
+### POST /api/stripe/webhook
+**Auth**: Stripe signature (`STRIPE_WEBHOOK_SECRET`) on the raw body. Node runtime.
+**Handles**: `checkout.session.completed` (only when `payment_status === 'paid'`) -> RPC `confirm_booking_payment`; `checkout.session.expired` -> RPC `release_booking_hold` (by session id); all other events ignored (200).
+**Responses**: 200 `{received:true}` for confirmed / already_confirmed / duplicate_event / needs_refund (full Stripe refund, idempotency key `refund-<eventId>`) / ignored events; 400 bad or missing signature; 500 when booking not found yet (Stripe retries) or on unexpected errors.
+### GET /api/cron/expire-holds
+**Auth**: `Authorization: Bearer ${CRON_SECRET}` (constant-time compare), else 401.
+**Response**: `{ expired: number }`. Run hourly (Vercel Cron) or by hand.
+
+## Staff calendar change
+`getPropertyCalendar` now also returns `pending_payment` online holds whose `hold_expires_at` is still in the future (in `bookings`, `status === 'pending_payment'`) and sets `CalendarDay.night.pending = true` for them so the UI can label them "Awaiting payment". Stats, balances, lists, summary, reports remain confirmed-only.

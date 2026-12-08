@@ -423,13 +423,20 @@ export async function getPropertyCalendar(
       .select()
       .eq("account_id", current.data.id)
       .eq("property_id", propertyId)
-      .eq("status", "confirmed")
+      .in("status", ["confirmed", "pending_payment"])
       .lt("check_in", nextMonthStart)
       .gt("check_out", monthStart)
       .order("check_in", { ascending: true });
     if (bookingsError) {
       return { ok: false, error: friendlyError("getPropertyCalendar", bookingsError) };
     }
+    // Staff see unpaid online holds (labelled), but not ones whose hold already lapsed.
+    const nowMs = Date.now();
+    const visibleRows = bookingRows.filter(
+      (b) =>
+        b.status === "confirmed" ||
+        (b.hold_expires_at !== null && Date.parse(b.hold_expires_at) > nowMs),
+    );
 
     const { data: balances, error: balanceError } = await supabase
       .rpc("booking_balances")
@@ -444,7 +451,7 @@ export async function getPropertyCalendar(
       .eq("property_id", propertyId);
     if (statsError) return { ok: false, error: friendlyError("getPropertyCalendar", statsError) };
 
-    const hydrated = await hydrateBookings(supabase, current.data.id, bookingRows, balances);
+    const hydrated = await hydrateBookings(supabase, current.data.id, visibleRows, balances);
     if (!hydrated.ok) return hydrated;
     const bookings = hydrated.data;
 
@@ -460,7 +467,12 @@ export async function getPropertyCalendar(
         isToday: date === today,
         isPast: date < today,
         night: stay
-          ? { bookingId: stay.id, guestName: stay.guest_name, isCheckIn: stay.check_in === date }
+          ? {
+              bookingId: stay.id,
+              guestName: stay.guest_name,
+              isCheckIn: stay.check_in === date,
+              pending: stay.status === "pending_payment",
+            }
           : null,
         checkOut: leaving ? { bookingId: leaving.id, guestName: leaving.guest_name } : null,
       });
