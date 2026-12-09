@@ -1,0 +1,262 @@
+{
+  "agent": "step-checker",
+  "phase": "6B-1 + 6B-2",
+  "task": "QA/security gate (static review only)",
+  "verdict": "PASS WITH FIXES",
+  "verdict_reason": "One HIGH database finding (role_permissions guard can be bypassed by an UPDATE that changes entity or role_id) must be fixed before sign-off. Everything else is PASS or low/medium WARN. Nothing was executed: migrations, pgTAP 08/09, tsc, lint and build have never been run by anyone (the agent JSONs say so), so this verdict is from reading code only.",
+  "not_verified": [
+    "pgTAP 00-09 results (never run; the migrations were never applied in any report I read)",
+    "tsc, lint, build",
+    "Clerk has({reverification}) behavior when the fva claim is missing, and whether useReverification accepts the hand-built hint object",
+    "Whether role_permissions bypass H1 is reachable in the live DB (code reading says yes)",
+    "Cron/webhook parity against the previous versions (no git available in this shell; judged from current code and the agent JSON only)",
+    "Supabase Clerk JWT 'sub' claim assumption (auth.jwt()->>'sub'), consistent with existing private.current_user_id usage but not re-verified",
+    "Any .env* file (not read, by instruction)"
+  ],
+  "checks": [
+    {
+      "id": 1,
+      "name": "Every admin action: assertAdmin first, writes also requireRecentAuth",
+      "result": "PASS",
+      "evidence": [
+        "actions/admin.ts assertAdmin: listRoles L237, getRole L250, createRole L277 (update), updateRole L363, deleteRole L410, setRolePermissions L460, listMembers L565, setMemberRole L581, listAuditLog L614, getAdminOverview L670",
+        "actions/admin-settings.ts assertAdmin: getSystemHealth L79, getSettingsOverview L103, saveAdminAccountSettings L164, listFeatureFlags L190, setFeatureFlag L227",
+        "requireRecentAuth on every write, before any DB call: createRole L283, updateRole L370, deleteRole L414, setRolePermissions L467, setMemberRole L589, saveAdminAccountSettings L172, setFeatureFlag L235",
+        "Pages call requireAdmin() themselves (not only the layout): admin/page.tsx, roles/page.tsx, roles/[id]/page.tsx, members, audit, settings, health",
+        "Both action files export only async functions; requireAdmin/getMyAdminAccess live in non-'use server' lib/auth/require-admin.ts"
+      ],
+      "notes": "Zod validation runs before requireRecentAuth (fine, no data access). saveAdminAccountSettings also needs settings.update via the existing action's RLS (documented)."
+    },
+    {
+      "id": 2,
+      "name": "No client-trusted role/permission input",
+      "result": "PASS",
+      "evidence": [
+        "lib/auth/require-admin.ts L35-74: Clerk auth() for userId, then DB RPCs my_permissions and am_platform_admin with the user-JWT client",
+        "lib/supabase/current-account.ts L36-62: active_account_id cookie is only a selector, re-verified against accounts_memberships under RLS (falls back to first membership)",
+        "grep for publicMetadata, sessionClaims, orgRole, x-role in all ts/tsx: no hits"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Service-role client only in allowed places; never for role/member/flag changes",
+      "result": "PASS",
+      "evidence": [
+        "Imports of lib/supabase/admin: actions/public-checkout.ts, actions/booking-cancellation.ts, app/api/stripe/webhook/route.ts, app/api/cron/expire-holds, app/api/cron/maintenance, lib/email/dispatch.ts (used by send-emails cron and webhook), lib/auth/job-runs.ts",
+        "No admin-client import in actions/admin.ts, actions/admin-settings.ts, lib/auth/permissions.ts, require-admin.ts, feature-flags.ts",
+        "lib/auth/job-runs.ts L23-31 only calls rpc record_job_run"
+      ],
+      "notes": "booking-cancellation.ts and lib/email/dispatch.ts are outside the four places you listed, but they are Phase 5C code, are documented in the lib/supabase/admin.ts header, and do not touch roles/members/flags. Not a 6B issue."
+    },
+    {
+      "id": 4,
+      "name": "No any, no raw SQL outside migrations, no server imports in client files, no secrets",
+      "result": "PASS",
+      "evidence": [
+        "grep any/@ts-ignore/eslint-disable in admin code, lib/auth, validations, cron, webhook, reports: only comment hits",
+        "components/admin/*: no import from @/actions, lib/supabase, lib/auth, lib/stripe; actions are passed as props from server pages",
+        "components/admin/use-reverified-action.ts imports only @clerk/nextjs, admin-types (client-safe) and result type",
+        "actions/admin-settings.ts L68-76 configPresence returns booleans only; getSystemHealth L94 returns config only when access.data.isPlatformAdmin; the health DB function returns jobs only for platform admin (migration L340)",
+        "process.env is read in one place in admin code (admin-settings.ts L72), presence only"
+      ],
+      "notes": "Pre-existing, not 6B: components/stays/booking-form.tsx ('use client') imports createCheckout from @/actions/public-checkout, which CLAUDE.md forbids. Flag to frontend-dev for a later cleanup (pass as prop). Safe to ignore for this gate."
+    },
+    {
+      "id": 5,
+      "name": "Privilege-escalation review of 20261217000001",
+      "result": "FAIL (one HIGH), rest PASS",
+      "pass_items": [
+        "Self-promotion: memberships_role_guard raises AR002 for own role change (migration L407-410) and own insert (L362-364); role_permissions_guard blocks edits to your own role (L508-511)",
+        "Grant above own permissions: INSERT path checks every new flag with has_permission (L517-521); caller_can_manage_role requires every flag of the target role be held (L195-205)",
+        "Owner role: system Owner fixed (L500-502); non-owners cannot assign or remove it (L191-194); only a legacy owner may manage it",
+        "Last owner: AR001 on delete (L343-348) and demotion (L417-422)",
+        "Platform admin cannot be added by any callable function: private.platform_admins has RLS on, no policy, all privileges revoked incl. service_role (L48-50); no function writes it",
+        "audit_log: select-only grant (L660), only admin.read or platform admin may select (L664-665), update/delete/truncate blocked by trigger for everyone (L679-684)",
+        "Cross-account reads: roles, permissions, flags via user_account_ids; audit via permitted_account_ids('admin','read'); admin_list_members/admin_system_health check has_permission for p_account_id; my_permissions uses only the JWT sub",
+        "All SECURITY DEFINER functions set search_path='' and schema-qualify (spot-checked every function in both migrations)",
+        "Grants: every new function revoked from public/anon; internal ones also from authenticated; record_job_run service_role only",
+        "RLS enabled on account_roles, role_permissions, audit_log, platform_admins, feature_flags, job_runs",
+        "RBAC policies are AS RESTRICTIVE, so they can only narrow"
+      ],
+      "findings": [
+        {
+          "id": "H1",
+          "severity": "HIGH",
+          "title": "role_permissions guard compares new flags to OLD flags even when entity or role_id changes",
+          "evidence": "20261217000001 L513-523: for UPDATE it seeds v_oc/v_or/v_ou/v_od from old.* and only checks flags that were false before. The table grants UPDATE on all columns and the RLS check only looks at account_id (L581-582), and the primary key is (role_id, entity). A non-owner who holds admin.update can run an UPDATE that changes entity (or role_id) on an existing row: the flags stay true, so the 'above your own' check is skipped. Example: update role_permissions set entity='admin' where role_id=<custom role> and entity='properties' (after deleting the custom role's admin row, which is allowed). Or move the Owner role's row to an empty custom role via role_id (the guard only looks at new.role_id, so the 'Owner role is fixed' check is also skipped). Then assign that role to a colluding member (self-assignment is blocked, so a second person is needed). Reachable directly through PostgREST with the user's own Clerk JWT, not only through the app.",
+          "precondition": "Caller is NOT an Owner but holds admin.update (only possible if an Owner gave a custom role admin.update). Default roles are not affected.",
+          "fix": "In private.role_permissions_guard, right after the internal-caller early return (v_uid is null or depth>1), add: if tg_op = 'UPDATE' and (new.role_id is distinct from old.role_id or new.entity is distinct from old.entity or new.account_id is distinct from old.account_id) then raise exception 'role_permission_key_fixed' using errcode = 'AR004'; end if; Also add pgTAP tests (08) for: moving a row by entity, moving a row by role_id (from the Owner role), as a non-owner admin.update holder. Ship as a new idempotent migration (create or replace function) if 20261217000001 is already applied; edit in place only if it has not been applied yet.",
+          "owner": "database-dev"
+        },
+        {
+          "id": "M1",
+          "severity": "LOW",
+          "title": "Last-owner check is a read-then-write race",
+          "evidence": "memberships_role_guard L343-348 and L417-422 check 'another owner exists' without locking. Two owners demoting each other at the same instant (both read the other as still Owner) can leave zero owners.",
+          "fix": "At the start of the last-owner branches run: perform 1 from public.accounts a where a.id = old.account_id for update; so concurrent role changes in one account serialize.",
+          "owner": "database-dev"
+        },
+        {
+          "id": "L1",
+          "severity": "LOW",
+          "title": "private.is_counts_object has no revoke from public/anon",
+          "evidence": "20261218000001 L180-193. Pure immutable helper in the private schema, no data access. Cosmetic against your 'revoke for every new function' rule.",
+          "fix": "revoke all on function private.is_counts_object(jsonb) from public, anon;  (it is evaluated by the CHECK as the inserting role, record_job_run is definer, so no grant is needed).",
+          "owner": "database-dev"
+        },
+        {
+          "id": "L2",
+          "severity": "LOW",
+          "title": "Non-owner admin can edit the description of the Owner role",
+          "evidence": "account_roles_guard UPDATE (L449-456) only locks name/is_system/account_id for system roles.",
+          "fix": "Optional: also raise AR004 when old.is_system and new.description is distinct from old.description.",
+          "owner": "database-dev"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Audit PII stripping",
+      "result": "PASS",
+      "evidence": [
+        "bookings: guest_name, guest_email, guest_phone, notes removed from both snapshots (20261218000001 L68-73, L74-77)",
+        "booking_payments: note removed (L70)",
+        "property_booking_settings: checkin_instructions removed (L71)",
+        "No secret/token columns exist on bookings (checked phase 3, 5b, 5c column additions): Stripe ids are kept, documented"
+      ],
+      "notes": "Known and documented: tenants (email/phone/notes) and rent_payments.note are kept in the audit log and shown raw in the audit viewer to admin.read holders, with no retention rule. An UPDATE that only changes a redacted field still writes an audit row (old and new look identical, comparison happens before redaction). Audit rows are created for system work too (expire_stale_holds, anonymize job), so the log grows without any retention plan; consider a documented purge procedure."
+    },
+    {
+      "id": 7,
+      "name": "Existing-behavior parity",
+      "result": "PASS (defaults), WARN (gaps)",
+      "evidence": [
+        "Old policies read: members could do select/insert/update on all entity tables; delete was member-allowed on properties, tenants, property_photos; owner-only on leases, rent_payments, bookings, booking_payments, expenses (phase 1-5a migrations). Default Member matrix (migration L241-248) gives properties CRUD, tenants CRUD, leases/bookings/expenses CRU-, settings CRU-, reports -R-- : the same or broader than what the old policies allowed, so nothing a default member could do before is denied.",
+        "expense_categories: old update/delete were owner-only, insert member; restrictive insert = expenses.create (Member true). Standard rows (account_id null) still readable because no restrictive select was added (L629-639).",
+        "Payments follow the parent entity (rent_payments->leases, booking_payments->bookings), Member has create/update on both, delete stays owner-only by the old policy.",
+        "Restrictive policies are TO authenticated only; anon public pages (lib/supabase/public.ts) and service-role flows (checkout, webhook, cron, cancellation refunds) are unaffected.",
+        "Cron routes: auth check, status codes and JSON bodies unchanged in the current code; recordJobRun is awaited after the work and never throws (lib/auth/job-runs.ts L13-36). Webhook: body moved into processEvent, signature/400/500 paths unchanged (route.ts L20-58).",
+        "reports.read checked before any report query: actions/reports.ts L125, L186, L290; routes: expenses/route.ts L27-29, pnl/route.ts L30, portfolio/route.ts L25."
+      ],
+      "warnings": [
+        {
+          "id": "M2",
+          "severity": "MEDIUM",
+          "title": "RBAC covers tables only: storage buckets and report RPCs are not role-aware",
+          "detail": "receipts and listing-photos storage policies (phase 4/5a) still use plain membership, so a Viewer or Bookkeeper can still upload/delete receipts and photos directly through the Storage API. reports.read is enforced in server code only; public.report_property_pnl / report_expense_categories can be called directly by any role that can read the underlying tables. Not a regression, and defaults are fine, but custom restrictive roles will not behave as the UI promises.",
+          "fix": "Decide scope with the owner: either (a) document 'custom roles restrict database rows, not file uploads or report totals', or (b) add restrictive storage policies keyed on expenses/properties permissions and a reports.read check inside the two report RPCs (new migration).",
+          "owner": "database-dev"
+        },
+        {
+          "id": "L3",
+          "severity": "LOW",
+          "title": "Expenses CSV route skips the reports.read check when the account lookup fails",
+          "evidence": "app/api/reports/expenses/route.ts L26-29 only denies when account.ok. listExpenses then fails or is RLS-bound, so no data leaks, but the check is fail-open by construction.",
+          "fix": "if (!account.ok) return text(account.error, account.error === 'Not signed in' ? 401 : 400); then check hasPermission.",
+          "owner": "backend-dev"
+        },
+        {
+          "id": "L4",
+          "severity": "LOW",
+          "title": "Dashboard shows an error card for roles without reports.read",
+          "evidence": "dashboard/page.tsx L44 calls getIncomeExpenseSummary which now returns REPORTS_FORBIDDEN. Default roles all have reports.read, so only custom roles are affected.",
+          "fix": "Hide the income/expense card when the error equals REPORTS_FORBIDDEN.",
+          "owner": "frontend-dev"
+        },
+        {
+          "id": "L5",
+          "severity": "LOW",
+          "title": "Webhook retry-able 500 (booking not found yet) is recorded as a failed run",
+          "evidence": "webhook route.ts L46-52 sets ok=false for any status >= 400, so the health page shows 'Failed' for a normal Stripe retry until the next event arrives.",
+          "fix": "Optional: treat the 'not found yet' 500 as ok=true with summary http_status, or label it differently.",
+          "owner": "backend-dev"
+        },
+        {
+          "id": "L6",
+          "severity": "LOW",
+          "title": "Extra admin-access lookup on every signed-in page",
+          "evidence": "app/(pages)/layout.tsx L19 runs getMyAdminAccess for everyone: two RPCs (my_permissions, am_platform_admin) per request on top of listMyAccounts. This is a 6A regression risk (TTFB). settings/page.tsx also calls getAccountBookingSettings twice (directly and inside getSettingsOverview).",
+          "fix": "Fold the permission read into one RPC, or only compute the gear icon when needed; drop the duplicate settings call. Measure TTFB on /dashboard against the phase6a-done numbers.",
+          "owner": "backend-dev (RPC), frontend-dev (page)"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "UI behavior",
+      "result": "PASS with WARN",
+      "evidence": [
+        "Read-only: ReadOnlyNotice on roles, members, settings pages; RoleEditor readOnly (role-editor.tsx L244 locked), MembersTable disabled (members-table.tsx L87), FeatureFlagsList disabled (L72), settings form wrapped in a disabled fieldset (account-settings-form.tsx L31)",
+        "Every write prop is wrapped with useReverifiedAction: role-editor.tsx L239-241, create-role-dialog.tsx L43, members-table.tsx L25, feature-flags-list.tsx L19, account-settings-form.tsx L19",
+        "Error text: actions return friendly strings only; raw DB messages are logged server-side (admin.ts L42-70, admin-settings.ts L34-46); no error.message rendered in components/admin or app/(admin)",
+        "Empty/loading/error states: loading.tsx per route; EmptyState and ErrorCard on roles, members, audit, overview, settings, health"
+      ],
+      "warnings": [
+        {
+          "id": "M3",
+          "severity": "MEDIUM",
+          "title": "Step-up re-verification is unproven and fails closed",
+          "detail": "requireRecentAuth uses session.has({reverification}). If Clerk does not emit the factor-verification claim for the owner's session (or for a Google/OAuth sign-in) every role/permission/settings/flag write returns 'reverification_required' and the owner is locked out of editing. The client hint object in use-reverified-action.ts L11-18 is hand-built to mimic Clerk's own; if Clerk does not recognize it the user only sees 'Please confirm it's you: sign out and back in, then retry.' (admin-shared.tsx adminErrorMessage), which is not a working path.",
+          "fix": "Browser test (below). If it does not prompt: return Clerk's own helper (reverificationError('strict_mfa' or the matching level) from @clerk/nextjs/server) in the action instead of the custom string, or move the check behind a feature the owner can toggle off in Clerk.",
+          "owner": "backend-dev + frontend-dev"
+        },
+        {
+          "id": "L7",
+          "severity": "LOW",
+          "title": "Audit filter and labels do not match real table names",
+          "detail": "audit-filters.tsx offers only the 8 permission areas (properties, tenants, leases, bookings, expenses, reports, settings, admin). Real audit entities are also account_roles, role_permissions, accounts_memberships, booking_settings, property_booking_settings, rent_payments, booking_payments, feature_flags. The 'See changes' links on the settings hub pass those names but the dropdown cannot show them selected. admin-shared.tsx L74 labels 'account_members' but the table is accounts_memberships, so it displays 'Accounts memberships'.",
+          "fix": "Use the real table names in the dropdown and in AUDIT_ENTITY_LABELS.",
+          "owner": "frontend-dev"
+        },
+        {
+          "id": "L8",
+          "severity": "LOW",
+          "title": "Minor state/error handling",
+          "detail": "roles/[id]/page.tsx L16 turns any getRole failure (including a DB error) into a 404. members-table.tsx keeps optimistic state from first render only and does not reset when router.refresh() brings new data. setRolePermissions is not atomic (partial saves are reported in the message).",
+          "fix": "Show ErrorCard for non-'not found' errors; key MembersTable on a data version; consider a single RPC for saving a matrix.",
+          "owner": "frontend-dev / database-dev"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "6A regressions (F2 cached account, Promise.all ordering)",
+      "result": "WARN (not provable statically)",
+      "evidence": [
+        "F2: getCurrentAccountCached = React cache (per request) in lib/supabase/current-account.ts L86; renameAccount uses the uncached version (accounts.ts L169) but only revalidates /dashboard (L182). setActiveAccount writes the cookie then revalidatePath('/', 'layout') (L110-111) and does not read the cached account before writing, so the new cookie is seen on the re-render.",
+        "Admin code reads the account through the cache; role changes never change the viewer's own account/role, so staleness inside a request cannot grant access. Permissions come from fetchMyPermissions (also request-cached) and are re-read on every request.",
+        "Promise.all: the admin and settings pages run independent reads in parallel and check errors after; no admin action depends on an earlier query's error to skip a later write. In 6A report code the permission check precedes the parallel block (reports.ts L125-132, L186-193, L290-299)."
+      ],
+      "notes": "Manual check: rename the account on /account and confirm the name updates in the sidebar switcher and the /admin header without a manual reload; switch accounts and confirm /admin shows the new account's members."
+    }
+  ],
+  "findings_ranked": [
+    { "rank": 1, "id": "H1", "severity": "HIGH", "owner": "database-dev", "summary": "Block UPDATEs that change role_id/entity/account_id in role_permissions_guard; add pgTAP tests." },
+    { "rank": 2, "id": "M3", "severity": "MEDIUM", "owner": "backend-dev + frontend-dev", "summary": "Prove (or replace) Clerk step-up; today an unrecognized claim locks all admin writes." },
+    { "rank": 3, "id": "M2", "severity": "MEDIUM", "owner": "database-dev", "summary": "Custom roles do not restrict storage uploads or report RPCs; document or add policies." },
+    { "rank": 4, "id": "M1", "severity": "LOW", "owner": "database-dev", "summary": "Lock the account row in the last-owner guard." },
+    { "rank": 5, "id": "L6", "severity": "LOW", "owner": "backend-dev, frontend-dev", "summary": "Extra RPCs per page and a duplicate settings query; re-measure TTFB." },
+    { "rank": 6, "id": "L3", "severity": "LOW", "owner": "backend-dev", "summary": "Expenses CSV route: fail closed when the account lookup fails." },
+    { "rank": 7, "id": "L4,L5,L7,L8,L1,L2", "severity": "LOW", "owner": "various", "summary": "Dashboard card for no-reports roles, webhook retry shown as failed, audit filter names, small UI state issues, one missing revoke, Owner description editable." }
+  ],
+  "manual_browser_checks": [
+    "Before anything: confirm migrations 20261217000001 and 20261218000001 are applied, and run supabase test db (00-09 all green). Insert your Clerk user id into private.platform_admins (SQL Editor).",
+    "Sign out, then open /admin and /admin/roles directly: expect redirect to sign-in. Sign in as a non-admin member (default Member role): /admin must send you to /dashboard and no gear/Admin link should show in the nav.",
+    "As Owner: open each page (/admin, /roles, /roles/<id>, /members, /audit, /settings, /health) and check there is no console or server error.",
+    "Step-up: with a session older than 10 minutes, change a role permission. Expect Clerk's password prompt, then the save succeeds. If you only see 'confirm it's you: sign out and back in', record it (finding M3).",
+    "Try to change your own role in Members: select must be disabled. Try demoting the only Owner from a second Owner account: expect 'must keep at least one Owner'.",
+    "Create a custom role, give it admin.update only on a second test user, then log in as that user and try to hand yourself or another person a role with Admin delete: expect refusal. Repeat the H1 scenario in SQL (change entity of a role_permissions row) after the fix: expect AR004.",
+    "Read-only view: give a test user a custom role with Admin read only. Every page should show the 'View only' notice, selects/checkboxes/Save disabled, and no write succeeds.",
+    "Audit: change a role, a setting and a booking; confirm rows appear with the right actor. Open a booking change and confirm guest name/email/phone/notes are not shown; open a payment change and confirm the note is missing; edit a property's check-in instructions and confirm the text does not appear.",
+    "Settings hub: save account notification settings and retention; confirm it is audited and the old /account form still works. Confirm properties list and links to guest settings work.",
+    "Health: as platform admin see jobs and the config checklist with only Set/Missing (no values); as a normal owner confirm 'Scheduled jobs' and 'Configuration checklist' are not shown and Payments says 'this account only'. Trigger each cron (with CRON_SECRET from your own shell) and refresh: a row appears; webhook run appears after a Stripe test event.",
+    "Reports: as default Member open /reports and download all three CSVs; as a custom role without Reports read confirm /reports and the CSV URLs give 403 and the dashboard card behavior (finding L4).",
+    "Regression pass on the core app as Member and as Owner: create/edit property, tenant, lease, record rent payment, create booking, record booking payment, add expense with receipt, delete as Owner (lease, booking, expense), invite flow, account rename and switch (F2 freshness).",
+    "Timing: compare /dashboard TTFB against the phase6a-done number (finding L6)."
+  ],
+  "revert": "Nothing was changed by this review except these two report files.",
+  "questions_for_owner": [
+    "Do you want custom roles to also restrict file uploads and report totals (M2), or is 'rows only' acceptable for now?",
+    "Will any non-owner ever get Admin update? If not, H1 is not reachable today, but it should still be fixed before the Admin permission can be given out."
+  ]
+}

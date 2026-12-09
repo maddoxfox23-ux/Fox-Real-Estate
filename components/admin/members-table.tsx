@@ -32,6 +32,12 @@ export function MembersTable({ members, roles, canUpdate, action: rawAction }: P
   const [roleByUser, setRoleByUser] = useState<Record<string, string>>(() =>
     Object.fromEntries(members.map((m) => [m.userId, m.roleId ?? ""])),
   );
+  // Re-sync from the server after router.refresh() delivers new members.
+  const [syncedMembers, setSyncedMembers] = useState(members);
+  if (syncedMembers !== members) {
+    setSyncedMembers(members);
+    setRoleByUser(Object.fromEntries(members.map((m) => [m.userId, m.roleId ?? ""])));
+  }
   const [busyUser, setBusyUser] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 

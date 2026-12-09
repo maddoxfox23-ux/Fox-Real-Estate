@@ -74,9 +74,31 @@ const AUDIT_ENTITY_LABELS: Record<string, string> = {
   admin: "Admin",
   account_roles: "Role",
   role_permissions: "Role permissions",
-  account_members: "Member",
+  accounts_memberships: "Team member",
+  booking_settings: "Booking settings",
+  property_booking_settings: "Property booking settings",
+  rent_payments: "Rent payment",
+  booking_payments: "Booking payment",
+  feature_flags: "Feature switch",
   accounts: "Account",
 };
+
+/** The tables that are really audited, with plain labels for the audit "What" filter. */
+export const AUDIT_ENTITY_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "properties", label: "Properties" },
+  { value: "tenants", label: "Tenants" },
+  { value: "leases", label: "Leases" },
+  { value: "bookings", label: "Bookings" },
+  { value: "expenses", label: "Expenses" },
+  { value: "rent_payments", label: "Rent payments" },
+  { value: "booking_payments", label: "Booking payments" },
+  { value: "account_roles", label: "Roles" },
+  { value: "role_permissions", label: "Role permissions" },
+  { value: "accounts_memberships", label: "Team members" },
+  { value: "booking_settings", label: "Booking settings" },
+  { value: "property_booking_settings", label: "Property booking settings" },
+  { value: "feature_flags", label: "Feature switches" },
+];
 
 export function entityLabel(entity: string): string {
   return AUDIT_ENTITY_LABELS[entity] ?? humanize(entity);

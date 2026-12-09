@@ -1,0 +1,33 @@
+{
+  "agent": "database-dev",
+  "task_id": "6-gate",
+  "status": "DONE",
+  "summary": "New idempotent migration fixing gate findings H1 (permission keys immutable), M1 (account row locked in the last-owner check), L1 (revoke on is_counts_object) and L2 (only an Owner edits the Owner role description), with 30 pgTAP assertions. NOTHING WAS EXECUTED: this session had no shell (only file read/write tools), so the migration and tests are unrun and must be applied and run by the main session.",
+  "artifacts": [
+    "supabase/migrations/20261219000001_phase6_gate_fixes.sql",
+    "supabase/tests/10_gate_fixes.test.sql",
+    "supabase/debug/10_gate_fixes.debug.sql",
+    ".claude/tasks/completed/database-dev-6-gate.json"
+  ],
+  "what_to_paste": "Paste supabase/migrations/20261219000001_phase6_gate_fixes.sql into the Supabase SQL Editor and run it once (safe to re-run; it only replaces three trigger functions and runs one revoke). No table, column, policy or type changes, so src/types/supabase.ts is unchanged. Then run: supabase test db (10_gate_fixes should report 30 passing), or the debug copy supabase/debug/10_gate_fixes.debug.sql (empty result = everything passed).",
+  "revert": "Re-run the three function definitions (role_permissions_guard, memberships_role_guard, account_roles_guard) from 20261217000001_phase6b1_admin_roles_audit.sql; for L1: grant execute on function private.is_counts_object(jsonb) to public;",
+  "fixes": {
+    "H1": "private.role_permissions_guard raises AR004 'permission_key_fixed' on UPDATE when role_id, entity or account_id changes. It sits right after the internal-caller bypass (no JWT, or called from another trigger) and BEFORE the Owner-role and platform-admin branches, so it applies to every signed-in caller including owners and the platform admin. All earlier behaviour and error codes are kept. INSERT/DELETE review (no change needed): insert for the Owner role -> AR004 owner_role_fixed for every signed-in caller; insert for an entity or flag above the caller's rights -> AR003 (inserts start from 'no flags held', so every true flag is checked with has_permission); delete of an Owner row -> AR004; deleting a custom role's row only lowers rights and stays allowed (it is how an Owner or admin removes a permission). The composite FK (role_id, account_id) keeps account_id consistent on insert. Tests 5-15, 19-21.",
+    "M1": "private.memberships_role_guard now runs 'perform 1 from public.accounts a where a.id = old.account_id for update;' immediately before the 'another owner exists' check in both branches (delete of an owner, demotion of an owner). Plain-text locks only happen when the row is an owner, so ordinary member changes take no lock. Under READ COMMITTED the count that follows sees the other transaction's committed change once the lock is granted. The race itself cannot be asserted in pgTAP; tests 26-27 check the lock text exists twice in pg_get_functiondef and 28-30 check last-owner protection still works.",
+    "L1": "revoke all on function private.is_counts_object(jsonb) from public, anon, authenticated, service_role (service_role added for consistency with job_runs, which also revokes it). Safe: the only use is the job_runs CHECK, and job_runs has no insert privilege for any API role; rows are inserted by public.record_job_run, which is SECURITY DEFINER and runs as the table owner, who keeps execute. Test 4 calls record_job_run as service_role to prove it still works. Tests 1-3.",
+    "L2": "private.account_roles_guard: an UPDATE of the system Owner role that changes description is refused (AR004 owner_role_fixed, friendly detail) unless the caller is a member of that account with legacy role 'owner', or is internal (no JWT / trigger depth > 1). Rename was already blocked for all system roles. A platform admin who is not an Owner of that account counts as a non-owner here (tighter than needed, easy to relax). Tests 16-18, 22-25."
+  },
+  "error_codes_used": {
+    "AR004": "permission_key_fixed (new, H1) / owner_role_fixed (now also for the Owner role description) / system_role_fixed",
+    "AR003": "permission_above_your_own (unchanged)",
+    "AR001": "last_owner (unchanged)"
+  },
+  "backend_note": "setRolePermissions must update existing rows with only the can_* flags (upsert on (role_id, entity) with the same keys is fine: that is an insert-or-update with unchanged keys). It must never try to move a row. The role editor's description field for the Owner role can still be shown, but only an Owner can save a change; a non-owner admin gets AR004, which the action should map to a friendly 'Only an Owner can edit the Owner role' message.",
+  "M2_owner_should_know": "Documented limit, nothing changed. Custom roles restrict database rows only (properties, tenants, leases, bookings, expenses, settings and their payments/photos tables). They do NOT yet restrict (a) file uploads and deletes in the receipts and listing-photos storage buckets, whose policies still use plain account membership, so a Viewer or Bookkeeper can still upload or delete receipts and photos through the storage API; and (b) the report totals functions report_property_pnl and report_expense_categories, which any role that can read the underlying tables can call directly (reports.read is enforced in the app's server code only). The default Owner and Member roles are unaffected. If custom roles must be strict, a later migration would add restrictive storage policies keyed on expenses/properties permissions and a reports.read check inside the two report functions. Storage policies were not touched in this change.",
+  "warnings": [
+    "NOT EXECUTED: no shell in this session. Migration and pgTAP were checked by reading only. Highest-risk spots on first run: test 4 (record_job_run called as service_role), test 3 (aclexplode on proacl), and test 27 (pg_get_functiondef text count).",
+    "I could not list the migrations folder; file names were taken from the earlier completion reports (20261217000001_phase6b1_admin_roles_audit.sql, 20261218000001_phase6b2_settings_health.sql).",
+    "The brief said 6B-1/6B-2 and tests 08/09 had passed; the function bodies copied into this migration are taken from the 6B-1 file as it is on disk.",
+    "L2 is only about description. Tightening further (e.g. a non-owner cannot edit Owner role at all) would need the policy, not just the guard."
+  ]
+}

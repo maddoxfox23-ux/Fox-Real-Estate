@@ -6,6 +6,7 @@ import { RoleEditor } from "@/components/admin/role-editor";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { ErrorCard } from "@/components/ui/error-card";
 import { requireAdmin } from "@/lib/auth/require-admin";
 
 export const metadata: Metadata = { title: "Edit role" };
@@ -14,7 +15,22 @@ export default async function AdminRolePage({ params }: { params: Promise<{ id: 
   const { id } = await params;
   const access = await requireAdmin();
   const result = await getRole(id);
-  if (!result.ok) notFound();
+  if (!result.ok) {
+    if (result.error === "Role not found") notFound();
+    return (
+      <div className="grid gap-6">
+        <PageHeader
+          title="Edit role"
+          actions={
+            <Link href="/admin/roles" className={buttonVariants({ variant: "outline" })}>
+              Back to roles
+            </Link>
+          }
+        />
+        <ErrorCard title="We couldn't load this role" message={result.error} />
+      </div>
+    );
+  }
   const role = result.data;
 
   return (

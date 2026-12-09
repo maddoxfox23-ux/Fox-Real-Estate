@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ENTITY_META, ENTITY_ORDER } from "@/components/admin/admin-shared";
+import { AUDIT_ENTITY_OPTIONS } from "@/components/admin/admin-shared";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
@@ -39,7 +39,7 @@ export function AuditFilters({ people, values }: Props) {
 
   const entityItems = [
     { value: ALL, label: "Everything" },
-    ...ENTITY_ORDER.map((e) => ({ value: e, label: ENTITY_META[e].label })),
+    ...AUDIT_ENTITY_OPTIONS,
   ];
   const userItems = [{ value: ALL, label: "Anyone" }, ...people.map((p) => ({ value: p.id, label: p.name }))];
 

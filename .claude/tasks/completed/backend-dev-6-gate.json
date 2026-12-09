@@ -1,0 +1,11 @@
+{
+  "agent": "backend-dev",
+  "task_id": "6-gate",
+  "status": "DONE",
+  "summary": "Finding L3: expenses report route now fails closed when the account lookup fails (401 if not signed in, otherwise 403 REPORTS_FORBIDDEN, no data).",
+  "files": ["app/api/reports/expenses/route.ts"],
+  "change": "Replaced 'if (account.ok && !hasPermission)' with an explicit !account.ok early return (401 for 'Not signed in', else 403 REPORTS_FORBIDDEN) followed by the unchanged reports.read check. Users with access see no change. pnl/route.ts and portfolio/route.ts have no such pattern (they delegate to getPropertyPnl/getPortfolioReport and map the forbidden error to 403), so were left untouched.",
+  "revert": "Restore the original lines: 'const account = await getCurrentAccountCached(); if (account.ok && !(await hasPermission(account.data.id, \"reports\", \"read\"))) { return text(REPORTS_FORBIDDEN, 403); }' (git checkout -- app/api/reports/expenses/route.ts).",
+  "artifacts": ["app/api/reports/expenses/route.ts"],
+  "warnings": ["tsc --noEmit not run in this session; change uses only existing imports and types."]
+}

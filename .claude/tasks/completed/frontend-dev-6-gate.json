@@ -1,0 +1,38 @@
+{
+  "agent": "frontend-dev",
+  "task_id": "6-gate",
+  "status": "DONE",
+  "summary": "Fixed step-checker L7 (audit entity filter and labels use real table names) and L8 (role page only 404s on real not-found; members table re-syncs role state after refresh).",
+  "files": [
+    {
+      "path": "components/admin/admin-shared.tsx",
+      "change": "Renamed label key account_members to accounts_memberships ('Team member'); added labels for booking_settings, property_booking_settings, rent_payments, booking_payments, feature_flags; exported AUDIT_ENTITY_OPTIONS (13 real audited tables with plain labels). Unknown values still fall back to humanize().",
+      "revert": "Restore account_members: 'Member' and remove the new label keys and AUDIT_ENTITY_OPTIONS."
+    },
+    {
+      "path": "components/admin/audit-filters.tsx",
+      "change": "'What' dropdown now built from AUDIT_ENTITY_OPTIONS instead of the 8 permission areas, so entity=booking_settings etc. shows as selected.",
+      "revert": "Import ENTITY_META, ENTITY_ORDER again and map ENTITY_ORDER for entityItems."
+    },
+    {
+      "path": "app/(admin)/admin/roles/[id]/page.tsx",
+      "change": "notFound() only when error === 'Role not found'; other failures render PageHeader + ErrorCard.",
+      "revert": "Replace the block with: if (!result.ok) notFound(); and drop the ErrorCard import."
+    },
+    {
+      "path": "components/admin/members-table.tsx",
+      "change": "Added derived-state reset: when the members prop identity changes, roleByUser is rebuilt from props (no effect, no visible change otherwise).",
+      "revert": "Remove the syncedMembers state and the if-block above busyUser state."
+    }
+  ],
+  "artifacts": [
+    "components/admin/admin-shared.tsx",
+    "components/admin/audit-filters.tsx",
+    "app/(admin)/admin/roles/[id]/page.tsx",
+    "components/admin/members-table.tsx"
+  ],
+  "warnings": [
+    "npx tsc --noEmit not run (no shell tool available in this session); please run it.",
+    "Not-found detection matches the exact string 'Role not found' returned by actions/admin.ts getRole (ROLE_NOT_FOUND); if backend changes that text the page will show ErrorCard instead of 404."
+  ]
+}

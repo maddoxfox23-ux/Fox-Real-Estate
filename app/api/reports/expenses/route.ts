@@ -22,9 +22,14 @@ export async function GET(request: Request): Promise<Response> {
   if (!userId) return text("Not signed in", 401);
 
   try {
-    // reports.read is checked first; if the account cannot be resolved, listExpenses reports that error below.
+    // reports.read is checked first and fails closed: if the account cannot be resolved, no data is returned.
     const account = await getCurrentAccountCached();
-    if (account.ok && !(await hasPermission(account.data.id, "reports", "read"))) {
+    if (!account.ok) {
+      return account.error === "Not signed in"
+        ? text(account.error, 401)
+        : text(REPORTS_FORBIDDEN, 403);
+    }
+    if (!(await hasPermission(account.data.id, "reports", "read"))) {
       return text(REPORTS_FORBIDDEN, 403);
     }
 
