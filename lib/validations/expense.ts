@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { PORTFOLIO_WIDE, PORTFOLIO_WIDE_LABEL } from "@/lib/validations/expense-constants";
 import type { Tables } from "@/src/types/supabase";
 import {

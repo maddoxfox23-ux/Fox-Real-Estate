@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 
 export const propertyTypeSchema = z.enum([
   "long_term_rental",

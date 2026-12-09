@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 
 export const accountNameSchema = z
   .string({ error: "Name is required" })

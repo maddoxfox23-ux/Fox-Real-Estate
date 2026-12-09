@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { optionalTextSchema } from "@/lib/validations/money";
 
 const optionalEmail = z

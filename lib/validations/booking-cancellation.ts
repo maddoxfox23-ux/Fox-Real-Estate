@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 
 /** Client-safe types and schema for staff cancellation with refund (Phase 5c). */
 

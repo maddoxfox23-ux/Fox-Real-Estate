@@ -1,16 +1,19 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { createCheckout } from "@/actions/public-checkout";
 import { FormErrorBanner } from "@/components/layout/form-kit";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { formatCents, formatDate } from "@/lib/format";
 import { computeQuote, nightsBetween } from "@/lib/validations/checkout-helpers";
+import type { CheckoutInput } from "@/lib/validations/checkout";
 import type { UnavailableRange } from "@/lib/validations/listing";
+import type { ActionResult } from "@/lib/validations/result";
 
 type StayBookingFormProps = {
+  /** Server action passed down from the page (createCheckout). */
+  checkoutAction: (input: CheckoutInput) => Promise<ActionResult<{ url: string }>>;
   slug: string;
   nightlyRateCents: number;
   cleaningFeeCents: number;
@@ -34,6 +37,7 @@ function nextDayIso(iso: string): string {
 }
 
 export function StayBookingForm({
+  checkoutAction,
   slug,
   nightlyRateCents,
   cleaningFeeCents,
@@ -113,7 +117,7 @@ export function StayBookingForm({
 
     setSubmitting(true);
     try {
-      const result = await createCheckout({
+      const result = await checkoutAction({
         slug,
         checkIn,
         checkOut,

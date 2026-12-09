@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ImageOff, Users } from "lucide-react";
-import { getStay, getStayUnavailableDates } from "@/actions/public-stays";
+import { createCheckout } from "@/actions/public-checkout";
+import { getStay,getStayUnavailableDates } from "@/actions/public-stays";
 import { AvailabilityCalendar } from "@/components/stays/availability-calendar";
 import { StayBookingForm } from "@/components/stays/booking-form";
 import { buttonVariants } from "@/components/ui/button";
@@ -134,6 +135,7 @@ export default async function StayPage({ params }: { params: Promise<{ slug: str
               taxPercent={stay.taxPercent}
               maxGuests={stay.maxGuests}
               unavailable={datesResult.ok ? datesResult.data : []}
+              checkoutAction={createCheckout}
             />
           </Card>
           <Link href="/stays" className={buttonVariants({ variant: "ghost", className: "mt-3 w-full" })}>

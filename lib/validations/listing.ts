@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { dollarsToCents, optionalTextSchema } from "@/lib/validations/money";
 
 /** Client-safe listing schemas, helpers and types. No server imports. */

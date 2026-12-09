@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { optionalTextSchema } from "@/lib/validations/money";
 
 /** Client-safe: no server imports. Shapes for the per-property and per-account booking settings (Phase 5c). */

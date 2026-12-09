@@ -9,6 +9,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+// Refresh every 5 minutes so signed photo URLs never expire in the cached page.
+export const revalidate = 300;
+
 export default async function StaysPage() {
   const result = await listStays();
 

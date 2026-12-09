@@ -14,7 +14,8 @@ import type { ActionResult } from "@/lib/validations/result";
 
 const GENERIC_ERROR = "Something went wrong. Please try again.";
 const BUCKET = "listing-photos";
-const SIGNED_URL_SECONDS = 3600;
+// Must comfortably exceed the /stays page revalidate window (300 s) so a cached page never holds expired links.
+const SIGNED_URL_SECONDS = 6 * 60 * 60;
 const MAX_WINDOW_DAYS = 731;
 
 const slugParam = z.string().trim().min(1).max(80).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);

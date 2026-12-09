@@ -2,8 +2,9 @@
 
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { z } from "zod";
+import { PROFILE_SYNC_DUE_HEADER } from "@/lib/auth/profile-sync";
 import {
   ACTIVE_ACCOUNT_COOKIE,
   getCurrentAccountCached,
@@ -121,6 +122,25 @@ export async function ensureAccount(): Promise<ActionResult<{ accountId: string 
   if (!userId) return { ok: false, error: "Not signed in" };
 
   try {
+    const supabase = await createSupabaseServerClient();
+
+    // Throttled profile sync (see lib/auth/profile-sync.ts). Skip the Clerk call + bootstrap RPC only
+    // when middleware did not flag a sync AND the user already has a membership. Same row
+    // bootstrap_account would return (oldest membership). Membership is checked via RLS, never the cookie.
+    const syncDue = (await headers()).get(PROFILE_SYNC_DUE_HEADER) === "1";
+    if (!syncDue) {
+      const { data: existing, error: existingError } = await supabase
+        .from("accounts_memberships")
+        .select("account_id")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      if (existingError) return { ok: false, error: friendlyError("ensureAccount", existingError) };
+      if (existing) return { ok: true, data: { accountId: existing.account_id } };
+    }
+
     const user = await currentUser();
     const email =
       user?.primaryEmailAddress?.emailAddress ?? user?.emailAddresses[0]?.emailAddress ?? "";
@@ -128,7 +148,6 @@ export async function ensureAccount(): Promise<ActionResult<{ accountId: string 
     const firstName = user?.firstName?.trim();
     const accountName = firstName ? `${firstName}'s Portfolio` : "My Portfolio";
 
-    const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.rpc("bootstrap_account", {
       p_account_name: accountName,
       p_email: email,

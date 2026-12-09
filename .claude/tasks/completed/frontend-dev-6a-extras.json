@@ -1,0 +1,63 @@
+{
+  "agent": "frontend-dev",
+  "task_id": "6a-extras",
+  "status": "DONE",
+  "summary": "Scoped ClerkProvider away from public routes (F9), added revalidate=300 to /stays (N10), and passed createCheckout from the server page into the booking form as a prop (F17a).",
+  "items": [
+    {
+      "id": "F9",
+      "files": [
+        "app/layout.tsx",
+        "app/(pages)/layout.tsx",
+        "app/(admin)/layout.tsx",
+        "app/(public)/sign-in/[[...sign-in]]/page.tsx",
+        "app/(public)/sign-up/[[...sign-up]]/page.tsx"
+      ],
+      "changed": "Removed ClerkProvider (and its import) from the root layout. Added a plain <ClerkProvider> (same props as before: none) around the content of the (pages) layout, the (admin) layout, and the sign-in and sign-up pages. /invite/[token] lives under (pages), so it is covered by the (pages) provider. Toaster placement unchanged. The landing page (app/page.tsx), the public layout header, stays pages, confirmation page and not-found already use only plain links (no Clerk components), so no change was needed there. Landing still uses server-side auth() to redirect signed-in visitors to /dashboard (no Clerk JS shipped). The Clerk theme (clerkAppearance) is passed to SignIn/SignUp exactly as before; the old root ClerkProvider had no appearance prop.",
+      "revert": "git revert, or put <ClerkProvider> back around <html> in app/layout.tsx and remove it from the 4 other files.",
+      "test": [
+        "Signed out: open / , /stays, a stay page and a bad URL (404). Pages look the same. In browser dev tools Network tab, no clerk JS requests (optional).",
+        "Landing buttons: Sign in goes to /sign-in, Create account goes to /sign-up, Browse stays goes to /stays; public header 'Staff sign in' goes to /sign-in.",
+        "Sign in: /sign-in shows the form with the same blue theme; sign in and land on /dashboard; UserButton menu opens in the sidebar and on mobile.",
+        "Sign out from the UserButton: returns to the landing/sign-in as before.",
+        "Signed in, visit / : redirected to /dashboard. Signed in, open /stays: loads normally.",
+        "Sign up: /sign-up shows the form.",
+        "Invite link: open /invite/<token> signed out (should send to sign-in per existing middleware) and signed in (accept button works).",
+        "Admin: /admin pages load for an admin and the Back to app link works."
+      ]
+    },
+    {
+      "id": "N10",
+      "files": ["app/(public)/stays/page.tsx"],
+      "changed": "Added `export const revalidate = 300;` above the page component. Nothing else touched.",
+      "revert": "Delete those two lines (comment and export).",
+      "test": ["Open /stays, photos show. Leave it, reload after more than 5 minutes (or after the next deploy): photos still load (no broken images)."]
+    },
+    {
+      "id": "F17a",
+      "files": [
+        "app/(public)/stays/[slug]/page.tsx",
+        "components/stays/booking-form.tsx"
+      ],
+      "changed": "The server page now imports createCheckout from actions/public-checkout and passes it as the `checkoutAction` prop. There is no wrapper between the page and StayBookingForm. In booking-form.tsx the actions import was removed and the prop is typed (input: CheckoutInput) => Promise<ActionResult<{ url: string }>>, matching createCheckout's real signature; the submit handler calls checkoutAction instead. Type-only imports of CheckoutInput and ActionResult were added. Behavior is identical.",
+      "revert": "git revert; or re-import createCheckout in booking-form.tsx, delete the prop and the prop on the page.",
+      "test": ["On a stay page choose dates, see the price quote, fill name and email, press Continue to payment: redirected to Stripe test checkout. Try taken dates and an empty name to see inline errors as before."]
+    }
+  ],
+  "artifacts": [
+    "app/layout.tsx",
+    "app/(pages)/layout.tsx",
+    "app/(admin)/layout.tsx",
+    "app/(public)/sign-in/[[...sign-in]]/page.tsx",
+    "app/(public)/sign-up/[[...sign-up]]/page.tsx",
+    "app/(public)/stays/page.tsx",
+    "app/(public)/stays/[slug]/page.tsx",
+    "components/stays/booking-form.tsx"
+  ],
+  "warnings": [
+    "No shell: tsc, lint and build were NOT run. Owner/caller must run them.",
+    "I could not grep the repo (no search tool). I checked app-nav usage via the earlier audit (UserButton only inside AppNav, under (pages)) and read all public routes, but did not read components/nav/app-nav.tsx; please confirm no other Clerk hook/component is used outside (pages), (admin), sign-in and sign-up (e.g. a global error.tsx or loading file). A search for '@clerk/nextjs' in app/ and components/ would confirm.",
+    "ClerkProvider in a layout reads request headers, which makes those routes dynamic. (pages) and (admin) were already dynamic; sign-in/sign-up are small and now dynamic too.",
+    "An unverified assumption: with the provider no longer at the root, Clerk's server auth() and middleware keep working (they do not need the provider)."
+  ]
+}

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { isoDateSchema } from "@/lib/validations/money";
 
 /** Client-safe checkout schema and quote helpers. No server imports. */

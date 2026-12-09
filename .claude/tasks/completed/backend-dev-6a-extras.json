@@ -1,0 +1,66 @@
+{
+  "agent": "backend-dev",
+  "task_id": "6a-extras",
+  "status": "DONE",
+  "summary": "N1 throttled Clerk profile sync (middleware handshake + ensureAccount skip), F4b zod namespace import in 13 validation files (needs build confirmation), F17a confirmed no backend change needed, N10 signed photo URL TTL raised to 6h.",
+  "items": [
+    {
+      "id": "N1",
+      "files": [
+        "lib/auth/profile-sync.ts (new, constants only)",
+        "middleware.ts",
+        "actions/accounts.ts (ensureAccount only)"
+      ],
+      "what_changed": [
+        "Design constraint: ensureAccount runs during Server Component render (dashboard/account pages), where Next cannot set cookies. So the cookie is written in middleware.ts and the decision is passed to the page as a request header.",
+        "middleware.ts: for GET (non-prefetch) requests to exactly /dashboard and /account, after the existing protect() logic, read cookie `profile_synced`. If missing or its value != Clerk userId, forward header `x-profile-sync-due: 1` and set the cookie (httpOnly, sameSite lax, secure in prod, path /, max-age 24h, value = user id). The header is always deleted from the incoming request first, so a client cannot supply it. All other routes: middleware behaviour unchanged (returns nothing extra).",
+        "actions/accounts.ts ensureAccount: auth() still first. If header is NOT set, run one query on accounts_memberships (RLS client, by userId from Clerk, oldest membership by created_at,id = exactly the row bootstrap_account would return) and return it without calling Clerk currentUser() or the bootstrap_account RPC. If the header is set OR the user has no membership, the original path runs unchanged (currentUser + bootstrap_account), so first-login bootstrap is identical. Invite acceptance (accept_invite / /invite/[token]) is untouched.",
+        "Authorization is never based on the cookie or header; membership comes from the database under RLS."
+      ],
+      "tradeoffs": [
+        "Staleness: a changed Clerk email/name appears in public.users (and admin_list_members) on the first dashboard/account visit after the 24h cookie expires, or after sign-in on a new browser/cookie clear. Worst case about 24h.",
+        "If the sync fails on the flagged request, the cookie is already set, so the retry waits for the next cookie expiry (up to 24h) unless the user has no membership (then it retries every load). A failed first sync for an existing member only delays a refresh, never access.",
+        "Savings: one Clerk backend API call + one RPC per dashboard/account load is replaced by one cheap indexed select (most loads).",
+        "Assumption: Next forwards middleware-modified request headers to the page (NextResponse.next({ request: { headers } }), supported by Clerk middleware). If a build shows the header never arrives, behaviour degrades safely to 'never refresh while a membership exists'; check by changing a name in Clerk and clearing the profile_synced cookie."
+      ],
+      "revert": "Revert the ensureAccount early-return block and the PROFILE_SYNC_DUE_HEADER/headers imports in actions/accounts.ts, restore middleware.ts to the 18-line original (isPublicRoute + protect only), delete lib/auth/profile-sync.ts."
+    },
+    {
+      "id": "F4b",
+      "files": [
+        "lib/validations/{account,booking-cancellation,booking-payment,booking-settings,booking,checkout,expense,lease,listing,money,payment,property,tenant}.ts (line 1 only)"
+      ],
+      "what_changed": "`import { z } from \"zod\"` -> `import * as z from \"zod\"` (documented zod 4 form). Verified in node_modules/zod: package has no locale-free alternative entry besides zod/mini (excluded by the brief); zod/index.js re-exports v4/classic/external.js which does `export * as locales` and zod's own comment says its `export { z, z as default }` aliasing exists so bundlers can shake locales (issue #6050). Whether Turbopack actually drops the locales cannot be proven without a build. optimizePackageImports was NOT added (not documented for zod, riskier); it is the fallback experiment if this shows no gain.",
+      "status": "needs build confirmation",
+      "revert": "Restore line 1 to `import { z } from \"zod\";` in the 13 files.",
+      "tradeoffs": "No runtime behaviour or type change (z.infer etc. unchanged). Other files importing `{ z }` (actions/*, server only) were left alone; client bundles only pull lib/validations."
+    },
+    {
+      "id": "F17a",
+      "files": [],
+      "what_changed": "Nothing. actions/public-checkout.ts starts with \"use server\", exports only async functions (createCheckout, getBookingConfirmation); createCheckout(input: CheckoutInput) takes a plain serializable object and returns ActionResult<{ url: string }> (plain data). Non-function constants/helpers in that file are module-private (not exported), as required. Frontend can pass `createCheckout` as an `action` prop from the server page to the client form.",
+      "revert": "n/a",
+      "tradeoffs": "none"
+    },
+    {
+      "id": "N10",
+      "files": ["actions/public-stays.ts"],
+      "what_changed": "SIGNED_URL_SECONDS 3600 -> 6 * 60 * 60 (21600), used by signPaths for both listStays cover photos and getStay photos. Comment ties it to the /stays revalidate = 300 window.",
+      "revert": "Set SIGNED_URL_SECONDS back to 3600.",
+      "tradeoffs": "A copied photo link stays valid 6h instead of 1h (bucket content is public listing photos anyway). Pages cached up to 5 minutes always carry links with at least ~5h55m left. Signed URLs are unique per request, so images are not browser-cached across page renders either way (unchanged)."
+    }
+  ],
+  "artifacts": [
+    "lib/auth/profile-sync.ts",
+    "middleware.ts",
+    "actions/accounts.ts",
+    "actions/public-stays.ts",
+    "lib/validations/*.ts (13 files, import line)",
+    ".claude/tasks/completed/backend-dev-6a-extras.json"
+  ],
+  "warnings": [
+    "No shell: tsc/lint/build not run. Please run npx tsc --noEmit and npm run lint.",
+    "N1 middleware now returns NextResponse.next for /dashboard and /account GETs; verify sign-in redirect, dashboard load, and that profile_synced cookie appears once then not re-set on reload.",
+    "F4b needs build confirmation against perf-report-6a.md route sizes."
+  ]
+}
