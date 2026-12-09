@@ -8,6 +8,9 @@ import {
   listBookingPayments,
   updateBookingPayment,
 } from "@/actions/booking-payments";
+import { cancelBookingWithRefund, getBookingEmailLog, getCancellationPreview } from "@/actions/booking-cancellation";
+import { BookingEmailLog } from "@/components/bookings/booking-email-log";
+import { CancelBookingDialog } from "@/components/bookings/cancel-booking-dialog";
 import { BookingPaymentForm } from "@/components/booking-payments/booking-payment-form";
 import { BookingPaymentHistory } from "@/components/booking-payments/booking-payment-history";
 import { BookingStatusBadge } from "@/components/bookings/booking-status-badge";
@@ -23,10 +26,11 @@ export default async function BookingDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [bookingResult, paymentsResult, account] = await Promise.all([
+  const [bookingResult, paymentsResult, account, emailLogResult] = await Promise.all([
     getBooking(id),
     listBookingPayments(id),
     getCurrentAccount(),
+    getBookingEmailLog(id),
   ]);
   if (!bookingResult.ok) notFound();
   const booking = bookingResult.data;
@@ -48,9 +52,19 @@ export default async function BookingDetailPage({
           </span>
         }
         actions={
-          <Link href={`/bookings/${booking.id}/edit`} className={buttonVariants({ variant: "outline" })}>
-            Edit booking
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href={`/bookings/${booking.id}/edit`} className={buttonVariants({ variant: "outline" })}>
+              Edit booking
+            </Link>
+            {booking.status === "confirmed" || booking.status === "pending_payment" ? (
+              <CancelBookingDialog
+                bookingId={booking.id}
+                guestName={booking.guest_name}
+                getPreview={getCancellationPreview}
+                cancel={cancelBookingWithRefund}
+              />
+            ) : null}
+          </div>
         }
       />
 
@@ -129,6 +143,15 @@ export default async function BookingDetailPage({
           />
         ) : (
           <ErrorCard title="We couldn't load payments" message={paymentsResult.error} />
+        )}
+      </section>
+
+      <section aria-label="Emails" className="grid gap-3">
+        <h2 className="text-lg font-semibold tracking-tight">Emails</h2>
+        {emailLogResult.ok ? (
+          <BookingEmailLog entries={emailLogResult.data} />
+        ) : (
+          <ErrorCard title="We couldn't load the email log" message={emailLogResult.error} />
         )}
       </section>
     </div>

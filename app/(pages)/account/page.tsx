@@ -1,5 +1,7 @@
 import { ensureAccount, getCurrentAccount, listMembers } from "@/actions/accounts";
 import { createInvite, listInvites, revokeInvite } from "@/actions/invites";
+import { getAccountBookingSettings, saveAccountBookingSettings } from "@/actions/booking-settings";
+import { BookingNotificationsForm } from "@/components/account/booking-notifications-form";
 import { PageHeader } from "@/components/layout/page-header";
 import { TABLE, TD, TH, THEAD, TR, TableWrap } from "@/components/layout/data-table";
 import { Badge } from "@/components/ui/badge";
@@ -34,9 +36,10 @@ export default async function AccountPage() {
   if (!account.ok) return <ErrorCard message={account.error} />;
 
   const isOwner = account.data.role === "owner";
-  const [members, invites] = await Promise.all([
+  const [members, invites, bookingSettings] = await Promise.all([
     listMembers(),
     isOwner ? listInvites() : Promise.resolve(null),
+    isOwner ? getAccountBookingSettings() : Promise.resolve(null),
   ]);
   const pendingInvites =
     invites && invites.ok ? invites.data.filter((invite) => invite.status === "pending") : [];
@@ -87,6 +90,27 @@ export default async function AccountPage() {
 
       {isOwner ? (
         <>
+          <section aria-label="Booking notifications and privacy" className="grid gap-3">
+            <div className="grid gap-1">
+              <h2 className="text-lg font-semibold tracking-tight">Booking notifications &amp; privacy</h2>
+              <p className="max-w-2xl text-sm text-muted-foreground">
+                Choose how you hear about new bookings and how long guest details are kept.
+              </p>
+            </div>
+            {bookingSettings && bookingSettings.ok ? (
+              <Card className="max-w-2xl px-4 sm:px-5">
+                <BookingNotificationsForm
+                  settings={bookingSettings.data}
+                  action={saveAccountBookingSettings}
+                />
+              </Card>
+            ) : (
+              <p role="alert" className={cn("text-sm", TONE_TEXT.danger)}>
+                {bookingSettings && !bookingSettings.ok ? bookingSettings.error : "Settings unavailable."}
+              </p>
+            )}
+          </section>
+
           <section aria-label="Invite someone" className="grid gap-3">
             <div className="grid gap-1">
               <h2 className="text-lg font-semibold tracking-tight">Invite someone</h2>

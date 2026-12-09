@@ -329,3 +329,45 @@ Flow: Zod -> honeypot -> hold via DB (hold 32 min) -> Stripe Checkout Session (m
 
 ## Staff calendar change
 `getPropertyCalendar` now also returns `pending_payment` online holds whose `hold_expires_at` is still in the future (in `bookings`, `status === 'pending_payment'`) and sets `CalendarDay.night.pending = true` for them so the UI can label them "Awaiting payment". Stats, balances, lists, summary, reports remain confirmed-only.
+
+---
+
+# Phase 5c: guest emails, cancellation refunds, retention
+
+Email is sent with Resend's HTTP API (no library). Env: `RESEND_API_KEY`, `EMAIL_FROM` (`onboarding@resend.dev` only delivers to your own Resend address until a domain is verified). All new server files are server-only; never import them from `"use client"` files. Only the types/schemas/constants in `lib/validations/*` are client-safe.
+
+## Client-safe: `@/lib/validations/booking-settings`
+- `EMAIL_PLACEHOLDERS`: `["guest_first_name","property_title","check_in","check_out","check_in_time","check_out_time","nights","total"]` (use as `{{name}}` in override text; unknown ones stay as typed; overrides are plain text, line breaks kept).
+- `TIMEZONE_OPTIONS: {value,label}[]`.
+- `propertyBookingSettingsSchema`, `accountBookingSettingsSchema`; types `PropertyBookingSettings`/`PropertyBookingSettingsInput`, `AccountBookingSettings`/`AccountBookingSettingsInput`.
+- `PropertyBookingSettings`: `{ timezone, checkinInstructions: string|null, preArrivalEnabled, checkinInstructionsEnabled, thankYouEnabled, preArrivalDaysBefore (0-60), preArrivalSendHour (0-23), checkinInstructionsDaysBefore (0-30), checkinInstructionsSendHour, thankYouDaysAfter (0-30), thankYouSendHour, templates: { confirmation, preArrival, checkinInstructions, thankYou, cancellation: string|null }, fullRefundDays (0-365), partialRefundDays (0-365, <= fullRefundDays), partialRefundPercent (0-100) }`. Numbers must be JS numbers. Blank text -> null; max 4000 chars each.
+- `AccountBookingSettings`: `{ notifyOwnerOnBooking: boolean, ownerNotificationEmail: string|null, guestDataRetentionMonths: 1-120 }`.
+- `fieldErrors` keys are the camelCase names above; nested ones are dotted, e.g. `templates.confirmation`. Partial > full gives `partialRefundDays: ["Partial refund days cannot exceed full refund days"]`.
+
+## Client-safe: `@/lib/validations/booking-cancellation`
+`CancellationChoice = 'policy'|'full'|'none'`, `CancellationPreview`, `CancelBookingResult { refundedCents: number; warning?: string }`, `BookingEmailLogEntry { emailType; status: 'sending'|'sent'|'failed'|'skipped'; sentAt: string|null; attempts: number }`.
+
+## Server Actions: `@/actions/booking-settings` (signed-in staff, active account, RLS client)
+| Action | Signature | Notes |
+|---|---|---|
+| `getPropertyBookingSettings` | `(propertyId) => ActionResult<PropertyBookingSettings>` | "Property not found" |
+| `savePropertyBookingSettings` | `(propertyId, input) => ActionResult<PropertyBookingSettings>` | "Please fix the highlighted fields" + `fieldErrors` |
+| `getAccountBookingSettings` | `() => ActionResult<AccountBookingSettings>` | Defaults (true, null, 24) if no row |
+| `saveAccountBookingSettings` | `(input) => ActionResult<AccountBookingSettings>` | |
+
+## Server Actions: `@/actions/booking-cancellation` (signed-in staff)
+| Action | Signature | Notes |
+|---|---|---|
+| `getCancellationPreview` | `(bookingId) => ActionResult<CancellationPreview>` | `isOnline` = booking came from public checkout. Non-online: money fields are 0 (no refund possible). `policyRefundCents` = refund the policy allows if cancelled today (property time zone); `refundableCents` = received minus already refunded. |
+| `cancelBookingWithRefund` | `(bookingId, 'policy'\|'full'\|'none') => ActionResult<{ refundedCents: number; warning?: string }>` | Cancels first, then refunds online bookings via Stripe (idempotency key `cancel-<id>-<cents>`) and records it. If `warning` is set the booking IS cancelled but the owner must finish the refund in Stripe (show the warning). Safe to call again on an already-cancelled online booking to retry the refund. Only confirmed (or already cancelled) bookings: "Only confirmed bookings can be cancelled." |
+| `getBookingEmailLog` | `(bookingId) => ActionResult<BookingEmailLogEntry[]>` | Oldest first. |
+
+The cancellation email is sent by the cron after the refund is recorded (or 10 minutes later if none).
+
+## Route handlers
+### GET /api/cron/send-emails
+**Auth**: `Authorization: Bearer ${CRON_SECRET}`, else 401. **Response**: `{ claimed, sent, failed, skipped }`. Run every 5-15 minutes. If Resend env is missing it sends nothing and returns zeros (logged).
+### GET /api/cron/maintenance
+**Auth**: same. **Response**: `{ expired: number|null, anonymized: number|null }` (null if that step failed; 500 only if both failed). Runs `expire_stale_holds` and `anonymize_old_guest_data(null)`. Run daily.
+### POST /api/stripe/webhook (changed)
+After a booking is newly confirmed it best-effort sends up to 5 due emails; failures never change the 200.

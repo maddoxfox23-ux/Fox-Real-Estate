@@ -1,0 +1,101 @@
+{
+  "agent": "database-dev",
+  "task_id": "phase5c",
+  "status": "DONE",
+  "summary": "Added per-property email/cancellation settings, per-account booking settings, the booking_emails send log, and six service_role-only SECURITY DEFINER functions (claim emails, record result, compute/record refunds, refund context, anonymize old guests). Written but NOT applied or run (no shell).",
+  "artifacts": [
+    "supabase/migrations/20261215000001_phase5c_emails_cancellation.sql",
+    "supabase/tests/07_emails_cancellation.test.sql",
+    "supabase/debug/07_emails_cancellation.debug.sql",
+    "src/types/supabase.ts"
+  ],
+  "apply_order": "One migration file (no enum value was added, so no split). Apply after 20261214000002, then run supabase test db (plan 109) or the debug script.",
+  "calling_convention": "All six functions: supabase.rpc(name, args) with the SERVICE-ROLE client only (lib/supabase/admin.ts). EXECUTE revoked from public/anon/authenticated. Expected failures are returned as values/rows, never exceptions. Money is integer cents (bigint -> number). Dates 'YYYY-MM-DD'. Staff reads/edits of settings and the log go through the normal user client + RLS.",
+  "functions": {
+    "claim_due_emails": {
+      "args": "p_limit integer default 25 (clamped 1-200), p_now timestamptz default now() (testing only: the due-time logic uses it; the 15-minute stale window always uses the real clock)",
+      "returns": "0..n rows: email_id uuid, booking_id uuid, email_type text ('confirmation'|'pre_arrival'|'checkin_instructions'|'thank_you'|'owner_new_booking'|'cancellation'), attempts integer, to_email text (ADDRESS TO SEND TO: guest for guest types, owner for owner_new_booking; null only if no owner address could be found), guest_name text, guest_first_name text, guest_email text, property_title text, address_line1 text, address_line2 text|null, city text, state text, postal_code text, timezone text, check_in date, check_out date (exclusive), check_in_time time, check_out_time time, nights integer, guests integer, nightly_rate_cents bigint, cleaning_fee_cents bigint, tax_cents bigint, total_cents bigint, paid_cents bigint (gross received), refunded_cents bigint (refund rows recorded so far; use for the cancellation email), checkin_instructions text|null, template_text text|null (owner override for THIS email type, null = built-in text; owner_new_booking has none), full_refund_days integer, partial_refund_days integer, partial_refund_percent integer",
+      "claiming": "Atomic: each (booking, type) is inserted into booking_emails as status 'sending', attempts 1, so a second call (or a concurrent one) never returns it again. Rows are returned already claimed: the backend must send and then call mark_email_result.",
+      "retries": "Rows 'sending' (crashed sender) or 'failed' whose claimed_at is older than 15 minutes and attempts < 5 are returned again with attempts + 1, but only if the booking is still deliverable (cancellation type needs status cancelled, other types need confirmed; guest email present; not anonymized). 'sent' and 'skipped' are never returned again. After attempts = 5 the row stays failed.",
+      "due_rules": {
+        "scope": "Only bookings with source 'public' and a non-blank guest_email that is not anonymized.",
+        "confirmation": "status confirmed, right after confirmation; stops after the day after check-out.",
+        "owner_new_booking": "same as confirmation, only if booking_settings.notify_owner_on_booking (default true when no row) and an address exists: owner_notification_email, else the email of the account creator (users.email). If neither exists it is silently not due.",
+        "pre_arrival": "pre_arrival_days_before days before check-in at pre_arrival_send_hour local time, only if pre_arrival_enabled; never if that time was already past when the booking was created (late bookings get no stale reminder); not after check-in starts (local midnight).",
+        "checkin_instructions": "checkin_instructions_days_before days before check-in at checkin_instructions_send_hour local time, if enabled; still sent late; not after check-out starts.",
+        "thank_you": "thank_you_days_after days after check-out at thank_you_send_hour local time, if enabled; dropped 14 days after its due time.",
+        "cancellation": "status cancelled, cancelled_at within the last 7 days, the booking had a payment row of kind 'payment', and either a refund row exists OR cancelled_at is 10+ minutes old. Always on (no toggle).",
+        "never": "expired or pending_payment bookings; cancelled bookings for non-cancellation types; anonymized guests; staff-created (source 'staff') bookings."
+      }
+    },
+    "mark_email_result": {
+      "args": "p_booking_id uuid, p_email_type text, p_ok boolean|null, p_provider_id text default null, p_error text default null",
+      "returns": "boolean: true if a row changed. p_ok true -> status 'sent' (sent_at now, provider_id up to 200 chars, last_error cleared); p_ok false -> 'failed' (last_error = first 500 chars of p_error; keep errors short and do not paste guest data); p_ok null -> 'skipped' (p_error = reason). Only a row currently 'sending' changes, so a sent email cannot be overwritten and a late duplicate call returns false."
+    },
+    "compute_refund_cents": {
+      "args": "p_booking_id uuid, p_as_of date default current date (UTC)",
+      "returns": "bigint (JS number): refund the policy allows if cancelled on p_as_of, never more than still refundable (received - already refunded); 0 for an unknown booking. Works for any status (preview before cancelling).",
+      "rule": "days_before = check_in - p_as_of. days_before >= full_refund_days -> 100% of the money received (nightly + cleaning + tax as paid); partial_refund_days <= days_before < full_refund_days -> partial_refund_percent % (round half up); lower, or after check-in -> 0. Minus refunds already recorded. If the property has no settings row, defaults 7 / 2 / 50 apply. The default date is the UTC date; the property's own local date is available as property_timezone from get_booking_refund_context if you prefer to pass p_as_of explicitly."
+    },
+    "get_booking_refund_context": {
+      "args": "p_booking_id uuid",
+      "returns": "0 or 1 row: booking_id uuid, status text, stripe_payment_intent_id text|null (booking's PI, else the latest payment row's), paid_cents bigint (GROSS received: deposits + payments), refunded_cents bigint, refundable_cents bigint (paid - refunded, >= 0), check_in date, property_timezone text. No row = unknown booking."
+    },
+    "record_booking_refund": {
+      "args": "p_booking_id uuid, p_amount_cents bigint, p_stripe_refund_id text, p_reason text default null",
+      "returns": "ONE row: result text, booking_id uuid|null, refunded_cents bigint|null, refundable_cents bigint|null (totals AFTER the call; null for invalid_input/not_found)",
+      "result_values": {
+        "recorded": "booking_payments row written (kind 'refund', method 'other', created_by 'system:stripe', paid_on today UTC, note 'Refund (Stripe): <reason>' max 200 chars, stripe_payment_intent_id of the booking, stripe_refund_id).",
+        "duplicate": "this Stripe refund id was already recorded for this booking; nothing changed (safe for the charge.refunded webhook to replay).",
+        "invalid_input": "null booking id, amount null or <= 0, blank or >200 char refund id, or the refund id already belongs to a DIFFERENT booking.",
+        "not_found": "no such booking.",
+        "exceeds_refundable": "amount > paid - already refunded. Nothing written."
+      },
+      "notes": "Does NOT change booking status (staff cancel does that) and does not enforce the policy amount: the backend passes the value from compute_refund_cents. Booking row is locked while recording so concurrent refunds cannot over-refund. booking_balances already subtracts refund rows. Bookings that were never confirmed (confirm_booking_payment needs_refund) have no payment row, so they cannot be recorded here (result exceeds_refundable); refund those straight in Stripe."
+    },
+    "anonymize_old_guest_data": {
+      "args": "p_months integer default null",
+      "returns": "integer: number of bookings anonymized.",
+      "behaviour": "p_months null -> each account's booking_settings.guest_data_retention_months (24 if no row); a number overrides it for ALL accounts. p_months < 1 does nothing and returns 0 (guard against wiping everything). Applies to bookings (any source/status) with check_out older than the retention (UTC today minus N months) and not yet anonymized: guest_name = 'Former guest', guest_email = null, guest_phone = null, notes = null (CHOICE: booking notes are free text and may contain personal data, so they are cleared too), anonymized_at = now(). booking_emails.last_error is cleared for those bookings. Dates, amounts, payments, status are kept. Idempotent."
+    }
+  },
+  "tables_and_columns": {
+    "property_booking_settings": {
+      "access": "RLS: members of the account select/insert/update; no delete policy path (delete privilege not granted). One row per property, created automatically by a trigger on properties and backfilled for existing properties. Composite FK (property_id, account_id) -> properties ON DELETE CASCADE. Staff UI should upsert on property_id or just update.",
+      "columns": "property_id uuid PK, account_id uuid, timezone text default 'America/New_York' (must be a valid IANA name, CHECK 23514), checkin_instructions text|null (<= 4000), pre_arrival_enabled bool default true, checkin_instructions_enabled bool default true, thank_you_enabled bool default true (confirmation and cancellation are always on), pre_arrival_days_before int default 7 (0-60), pre_arrival_send_hour int default 10 (0-23), checkin_instructions_days_before int default 1 (0-30), checkin_instructions_send_hour int default 10 (0-23), thank_you_days_after int default 1 (0-30), thank_you_send_hour int default 10 (0-23), confirmation_template / pre_arrival_template / checkin_instructions_template / thank_you_template / cancellation_template text|null (each <= 4000), full_refund_days int default 7 (0-365), partial_refund_days int default 2 (>= 0 and <= full_refund_days), partial_refund_percent int default 50 (0-100), created_at, updated_at",
+      "constraint_errors": "All violations are SQLSTATE 23514 (check_violation): bad timezone, partial_refund_days > full_refund_days (constraint property_booking_settings_partial_le_full), percent outside 0-100, negative days, text too long. When editing both days fields at once, send them in one update."
+    },
+    "booking_settings": {
+      "access": "RLS: members select/insert/update; no delete. One row per account, created by a trigger on accounts and backfilled for existing accounts (upsert on account_id is also safe).",
+      "columns": "account_id uuid PK, notify_owner_on_booking bool default true, owner_notification_email text|null (simple email format, <= 254), guest_data_retention_months int default 24 (>= 1), stays_indexable bool default false, created_at, updated_at"
+    },
+    "booking_emails": {
+      "access": "RLS: members of the booking's account SELECT only. authenticated has no insert/update/delete/truncate/references/trigger privilege. Written only by claim_due_emails / mark_email_result.",
+      "columns": "id uuid, account_id uuid, booking_id uuid, email_type text (6 values), status text ('sending'|'sent'|'failed'|'skipped'), attempts int, claimed_at timestamptz, sent_at timestamptz|null, provider_id text|null, last_error text|null, created_at, updated_at; UNIQUE(booking_id, email_type)."
+    },
+    "bookings (new)": "cancelled_at timestamptz|null: stamped automatically by a trigger when status becomes 'cancelled' (keeps an explicit value, cleared if un-cancelled); anonymized_at timestamptz|null.",
+    "booking_payments (new)": "stripe_refund_id text|null, unique where not null."
+  },
+  "staff_cancel_path": "Unchanged: staff cancel with an ordinary update of bookings.status = 'cancelled' through their user client (existing RLS update policy). A trigger now stamps cancelled_at. Cancelling creates NO refund and sends nothing by itself. Backend flow after the cancel: get_booking_refund_context -> compute_refund_cents -> Stripe refund (idempotency key per booking) -> record_booking_refund. The cancellation email is claimed by the next claim_due_emails run once a refund row exists, or after 10 minutes if none (policy gave 0 or refund failed).",
+  "decisions": [
+    "Per-property settings live in a new table property_booking_settings (not columns on properties) so staff-editable email/policy fields stay separate from the public listing columns and the public functions cannot leak them.",
+    "Settings rows are created by triggers + backfill, so no lazy upsert helper is needed; functions still fall back to the same defaults if a row is missing.",
+    "Cancellation policy applies to money actually received (deposits + payments), not a recomputed price, and never exceeds received - refunded.",
+    "Pre-arrival is suppressed when the booking was made after its reminder time; check-in instructions are still sent late; thank-you is dropped after 14 days.",
+    "The cancellation email waits for the refund row (or 10 minutes) so it can state the refund amount.",
+    "Owner notification address falls back to the account creator's email (users.email) when owner_notification_email is empty.",
+    "Added pre_arrival_send_hour (the request listed hours for check-in instructions and thank-you only) and a cancellation_template."
+  ],
+  "warnings": [
+    "NOT RUN: no shell. Apply the migration in the SQL Editor, then run supabase test db (plan 109) or supabase/debug/07_emails_cancellation.debug.sql and send me any failures.",
+    "src/types/supabase.ts was hand-edited, not regenerated.",
+    "I could not list the older migrations, so two assumptions are unverified: (1) the existing bookings UPDATE policy lets members set status = 'cancelled' (test 88 checks it), and (2) booking_payments accepts a 'refund' row with method 'other', a stripe_payment_intent_id and no extra required columns. Tell me if either test fails.",
+    "Staff can still edit cancelled_at / anonymized_at on their own bookings through the existing bookings update policy (not locked down, same as the Stripe columns from 5b).",
+    "stays_indexable is stored and editable by staff, but anon cannot read it (no public function was requested). The /stays pages cannot honour it until a small anon-callable function is added; they should stay noindex for now. Ask me to add it.",
+    "hold_minutes is still NOT a stored setting (5b passes it as a parameter); not part of this task.",
+    "Refunds for bookings that never confirmed (needs_refund from confirm_booking_payment) are not recorded in booking_payments because no payment row exists; refund in Stripe directly.",
+    "Dates in the tests are fixed in 2032 (email timeline p_now values too); bump them after 2031.",
+    "Concurrency: two simultaneous claim_due_emails calls are safe (unique key + SKIP LOCKED) but one may return fewer rows; the next run picks up the rest.",
+    "booking_balances/booking_month_stats are unchanged: refund rows already reduce paid_cents, and a cancelled booking already has balance_due 0 and is not counted as occupancy/revenue."
+  ]
+}

@@ -173,8 +173,8 @@ export default async function ConfirmationPage({
             Thank you, {booking.guestFirstName}. You&apos;re booked!
           </h1>
           <p className="text-sm text-muted-foreground">
-            Your payment went through and your dates are confirmed. Keep this page or take a
-            screenshot for your records.
+            Your payment went through and your dates are confirmed. A confirmation email is on its
+            way to the address you provided. Check your spam folder if you don&apos;t see it.
           </p>
         </div>
         <Summary booking={booking} />

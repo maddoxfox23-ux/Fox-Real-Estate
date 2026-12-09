@@ -88,6 +88,15 @@ export function PropertyCard({
               Listing
             </Link>
           ) : null}
+          {property.property_type === "short_term_rental" ? (
+            <Link
+              href={`/properties/${property.id}/guest-settings`}
+              className={buttonVariants({ variant: "outline", size: "sm", className: "w-fit" })}
+              aria-label={`Guest emails and cancellation settings for ${property.name}`}
+            >
+              Guest emails
+            </Link>
+          ) : null}
         </div>
       </CardContent>
     </Card>

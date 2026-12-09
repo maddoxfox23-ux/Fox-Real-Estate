@@ -1,0 +1,37 @@
+{
+  "agent": "backend-dev",
+  "task_id": "phase5c",
+  "status": "DONE",
+  "summary": "Built Resend email sending, templates, dispatcher, send-emails and maintenance cron routes, booking settings actions, and staff cancellation with Stripe refund and email log.",
+  "artifacts": [
+    "lib/email/resend.ts",
+    "lib/email/templates.ts",
+    "lib/email/dispatch.ts",
+    "app/api/cron/send-emails/route.ts",
+    "app/api/cron/maintenance/route.ts",
+    "app/api/stripe/webhook/route.ts",
+    "actions/booking-settings.ts",
+    "actions/booking-cancellation.ts",
+    "lib/validations/booking-settings.ts",
+    "lib/validations/booking-cancellation.ts",
+    "lib/supabase/admin.ts",
+    "env.example",
+    ".claude/tasks/completed/api-contract.md"
+  ],
+  "env_vars": ["RESEND_API_KEY", "EMAIL_FROM", "CRON_SECRET (existing)"],
+  "how_to_test_locally": [
+    "Add RESEND_API_KEY and EMAIL_FROM to .env.local (onboarding@resend.dev only delivers to your own Resend address).",
+    "Make a test online booking (Stripe test mode); the webhook sends the confirmation + owner emails.",
+    "Or run: curl -H \"Authorization: Bearer <CRON_SECRET>\" http://localhost:3000/api/cron/send-emails (PowerShell: Invoke-RestMethod -Headers @{Authorization='Bearer <CRON_SECRET>'} http://localhost:3000/api/cron/send-emails) and expect {claimed,sent,failed,skipped}.",
+    "Maintenance: same with /api/cron/maintenance."
+  ],
+  "warnings": [
+    "NOT RUN: no shell, so tsc/lint were not run. Please run npx tsc --noEmit.",
+    "Assumes bookings has a `source` column ('public' = online) as described by database-dev; isOnline = source === 'public'.",
+    "If Resend env is missing, sendDueEmails claims nothing (to avoid burning the 5 retry attempts) and returns zeros.",
+    "A template override replaces the greeting and intro text only; the stay/price tables (confirmation) and refund/policy lines (cancellation) are always included.",
+    "Cancelling an already-cancelled online booking is allowed so a failed Stripe refund can be retried; pending_payment/expired bookings are rejected.",
+    "Refund for a booking whose Stripe refund succeeded but could not be recorded returns ok with a warning (refundedCents = amount).",
+    "The cron routes need scheduling (e.g. Vercel Cron: send-emails every 5-15 min, maintenance daily); not configured here."
+  ]
+}

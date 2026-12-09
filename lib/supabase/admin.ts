@@ -8,9 +8,15 @@ import type { Database } from "@/src/types/supabase";
  *   - actions/public-checkout.ts (createCheckout / getBookingConfirmation),
  *   - app/api/stripe/webhook/route.ts,
  *   - app/api/cron/expire-holds/route.ts,
- * and ONLY to call the six service-role-only RPCs: create_public_booking_hold,
+ *   - app/api/cron/maintenance/route.ts,
+ *   - lib/email/dispatch.ts (called by app/api/cron/send-emails/route.ts and the Stripe webhook),
+ *   - actions/booking-cancellation.ts (only after the signed-in staff member's access to the
+ *     booking was verified through the RLS client),
+ * and ONLY to call the service-role-only RPCs: create_public_booking_hold,
  * attach_checkout_session, confirm_booking_payment, release_booking_hold,
- * expire_stale_holds, get_booking_for_confirmation.
+ * expire_stale_holds, get_booking_for_confirmation, claim_due_emails, mark_email_result,
+ * anonymize_old_guest_data, get_booking_refund_context, compute_refund_cents,
+ * record_booking_refund.
  * Never import it anywhere else and never use it for table reads or writes.
  */
 export function createSupabaseAdminClient(): SupabaseClient<Database> {

@@ -1,0 +1,32 @@
+{
+  "agent": "frontend-dev",
+  "task_id": "phase5c",
+  "status": "DONE",
+  "summary": "Built guest email/cancellation settings page, account booking notifications card, staff cancel-with-refund dialog, booking email log, links, and confirmation page wording.",
+  "artifacts": [
+    "app/(pages)/properties/[id]/guest-settings/page.tsx",
+    "components/booking-settings/guest-settings-form.tsx",
+    "components/account/booking-notifications-form.tsx",
+    "components/bookings/cancel-booking-dialog.tsx",
+    "components/bookings/booking-email-log.tsx",
+    "app/(pages)/account/page.tsx",
+    "app/(pages)/bookings/[id]/page.tsx",
+    "app/(pages)/properties/[id]/listing/page.tsx",
+    "components/properties/property-card.tsx",
+    "app/(public)/stays/confirmation/page.tsx"
+  ],
+  "contract_assumptions": [
+    "lib/validations/booking-settings.ts exports PropertyBookingSettings, AccountBookingSettings, EMAIL_PLACEHOLDERS and TIMEZONE_OPTIONS (imported as values by a client form).",
+    "actions/booking-settings.ts and actions/booking-cancellation.ts export the functions exactly as in the contract; server pages pass them (bound) as props to client components.",
+    "CancellationPreview type is defined locally in cancel-booking-dialog.tsx; BookingEmailLogEntry locally in booking-email-log.tsx.",
+    "Email type keys recognised for labels: confirmation, pre_arrival, checkin_instructions/check_in, thank_you/post_stay, cancellation, owner_notification; unknown values are humanized.",
+    "Server fieldErrors keys expected to match form names (timezone, checkinInstructions, preArrivalDaysBefore, ..., fullRefundDays) or templates.<name>.",
+    "Retention months validated client-side as 1-120; day inputs 0-365; hours 0-23 (server may be stricter)."
+  ],
+  "warnings": [
+    "No shell: tsc and lint were not run.",
+    "Account booking-settings card is shown to owners only.",
+    "Email log shows the sent date only (existing formatDate has no time formatter).",
+    "Native select/checkbox/radio inputs used because components/ui has no checkbox or native-select; date-only edit of listing page adds a hint paragraph above the publish panel."
+  ]
+}

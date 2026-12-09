@@ -475,6 +475,8 @@ export type Database = {
           stripe_payment_intent_id: string | null
           cleaning_fee_cents: number
           tax_cents: number
+          cancelled_at: string | null
+          anonymized_at: string | null
         }
         Insert: {
           id?: string
@@ -499,6 +501,8 @@ export type Database = {
           stripe_payment_intent_id?: string | null
           cleaning_fee_cents?: number
           tax_cents?: number
+          cancelled_at?: string | null
+          anonymized_at?: string | null
         }
         Update: {
           id?: string
@@ -523,6 +527,8 @@ export type Database = {
           stripe_payment_intent_id?: string | null
           cleaning_fee_cents?: number
           tax_cents?: number
+          cancelled_at?: string | null
+          anonymized_at?: string | null
         }
         Relationships: [
           {
@@ -557,6 +563,7 @@ export type Database = {
           created_at: string
           updated_at: string
           stripe_payment_intent_id: string | null
+          stripe_refund_id: string | null
         }
         Insert: {
           id?: string
@@ -573,6 +580,7 @@ export type Database = {
           created_at?: string
           updated_at?: string
           stripe_payment_intent_id?: string | null
+          stripe_refund_id?: string | null
         }
         Update: {
           id?: string
@@ -589,6 +597,7 @@ export type Database = {
           created_at?: string
           updated_at?: string
           stripe_payment_intent_id?: string | null
+          stripe_refund_id?: string | null
         }
         Relationships: [
           {
@@ -883,6 +892,191 @@ export type Database = {
         }
         Relationships: []
       }
+      property_booking_settings: {
+        Row: {
+          property_id: string
+          account_id: string
+          timezone: string
+          checkin_instructions: string | null
+          pre_arrival_enabled: boolean
+          checkin_instructions_enabled: boolean
+          thank_you_enabled: boolean
+          pre_arrival_days_before: number
+          pre_arrival_send_hour: number
+          checkin_instructions_days_before: number
+          checkin_instructions_send_hour: number
+          thank_you_days_after: number
+          thank_you_send_hour: number
+          confirmation_template: string | null
+          pre_arrival_template: string | null
+          checkin_instructions_template: string | null
+          thank_you_template: string | null
+          cancellation_template: string | null
+          full_refund_days: number
+          partial_refund_days: number
+          partial_refund_percent: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          property_id: string
+          account_id: string
+          timezone?: string
+          checkin_instructions?: string | null
+          pre_arrival_enabled?: boolean
+          checkin_instructions_enabled?: boolean
+          thank_you_enabled?: boolean
+          pre_arrival_days_before?: number
+          pre_arrival_send_hour?: number
+          checkin_instructions_days_before?: number
+          checkin_instructions_send_hour?: number
+          thank_you_days_after?: number
+          thank_you_send_hour?: number
+          confirmation_template?: string | null
+          pre_arrival_template?: string | null
+          checkin_instructions_template?: string | null
+          thank_you_template?: string | null
+          cancellation_template?: string | null
+          full_refund_days?: number
+          partial_refund_days?: number
+          partial_refund_percent?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          property_id?: string
+          account_id?: string
+          timezone?: string
+          checkin_instructions?: string | null
+          pre_arrival_enabled?: boolean
+          checkin_instructions_enabled?: boolean
+          thank_you_enabled?: boolean
+          pre_arrival_days_before?: number
+          pre_arrival_send_hour?: number
+          checkin_instructions_days_before?: number
+          checkin_instructions_send_hour?: number
+          thank_you_days_after?: number
+          thank_you_send_hour?: number
+          confirmation_template?: string | null
+          pre_arrival_template?: string | null
+          checkin_instructions_template?: string | null
+          thank_you_template?: string | null
+          cancellation_template?: string | null
+          full_refund_days?: number
+          partial_refund_days?: number
+          partial_refund_percent?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'property_booking_settings_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'property_booking_settings_property_fkey'
+            columns: ['property_id', 'account_id']
+            isOneToOne: true
+            referencedRelation: 'properties'
+            referencedColumns: ['id', 'account_id']
+          },
+        ]
+      }
+      booking_settings: {
+        Row: {
+          account_id: string
+          notify_owner_on_booking: boolean
+          owner_notification_email: string | null
+          guest_data_retention_months: number
+          stays_indexable: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          account_id: string
+          notify_owner_on_booking?: boolean
+          owner_notification_email?: string | null
+          guest_data_retention_months?: number
+          stays_indexable?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string
+          notify_owner_on_booking?: boolean
+          owner_notification_email?: string | null
+          guest_data_retention_months?: number
+          stays_indexable?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'booking_settings_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: true
+            referencedRelation: 'accounts'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      // Read-only for staff (RLS select only). Written by the service-role functions.
+      booking_emails: {
+        Row: {
+          id: string
+          account_id: string
+          booking_id: string
+          email_type: 'confirmation' | 'pre_arrival' | 'checkin_instructions' | 'thank_you' | 'owner_new_booking' | 'cancellation'
+          status: 'sending' | 'sent' | 'failed' | 'skipped'
+          attempts: number
+          claimed_at: string
+          sent_at: string | null
+          provider_id: string | null
+          last_error: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          account_id: string
+          booking_id: string
+          email_type: 'confirmation' | 'pre_arrival' | 'checkin_instructions' | 'thank_you' | 'owner_new_booking' | 'cancellation'
+          status?: 'sending' | 'sent' | 'failed' | 'skipped'
+          attempts?: number
+          claimed_at?: string
+          sent_at?: string | null
+          provider_id?: string | null
+          last_error?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          account_id?: string
+          booking_id?: string
+          email_type?: 'confirmation' | 'pre_arrival' | 'checkin_instructions' | 'thank_you' | 'owner_new_booking' | 'cancellation'
+          status?: 'sending' | 'sent' | 'failed' | 'skipped'
+          attempts?: number
+          claimed_at?: string
+          sent_at?: string | null
+          provider_id?: string | null
+          last_error?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'booking_emails_booking_fkey'
+            columns: ['booking_id', 'account_id']
+            isOneToOne: false
+            referencedRelation: 'bookings'
+            referencedColumns: ['id', 'account_id']
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -1119,6 +1313,99 @@ export type Database = {
           total_cents: number
           hold_expires_at: string | null
         }[]
+      }
+      // 5c: service-role only (EXECUTE revoked from anon/authenticated). Call from server-only code.
+      claim_due_emails: {
+        Args: {
+          p_limit?: number
+          p_now?: string
+        }
+        Returns: {
+          email_id: string
+          booking_id: string
+          email_type: 'confirmation' | 'pre_arrival' | 'checkin_instructions' | 'thank_you' | 'owner_new_booking' | 'cancellation'
+          attempts: number
+          to_email: string | null
+          guest_name: string
+          guest_first_name: string
+          guest_email: string | null
+          property_title: string | null
+          address_line1: string
+          address_line2: string | null
+          city: string
+          state: string
+          postal_code: string
+          timezone: string
+          check_in: string
+          check_out: string
+          check_in_time: string
+          check_out_time: string
+          nights: number
+          guests: number
+          nightly_rate_cents: number
+          cleaning_fee_cents: number
+          tax_cents: number
+          total_cents: number
+          paid_cents: number
+          refunded_cents: number
+          checkin_instructions: string | null
+          template_text: string | null
+          full_refund_days: number
+          partial_refund_days: number
+          partial_refund_percent: number
+        }[]
+      }
+      mark_email_result: {
+        Args: {
+          p_booking_id: string
+          p_email_type: string
+          p_ok: boolean | null
+          p_provider_id?: string | null
+          p_error?: string | null
+        }
+        Returns: boolean
+      }
+      compute_refund_cents: {
+        Args: {
+          p_booking_id: string
+          p_as_of?: string
+        }
+        Returns: number
+      }
+      get_booking_refund_context: {
+        Args: {
+          p_booking_id: string
+        }
+        Returns: {
+          booking_id: string
+          status: string
+          stripe_payment_intent_id: string | null
+          paid_cents: number
+          refunded_cents: number
+          refundable_cents: number
+          check_in: string
+          property_timezone: string
+        }[]
+      }
+      record_booking_refund: {
+        Args: {
+          p_booking_id: string
+          p_amount_cents: number
+          p_stripe_refund_id: string
+          p_reason?: string | null
+        }
+        Returns: {
+          result: 'recorded' | 'duplicate' | 'invalid_input' | 'not_found' | 'exceeds_refundable'
+          booking_id: string | null
+          refunded_cents: number | null
+          refundable_cents: number | null
+        }[]
+      }
+      anonymize_old_guest_data: {
+        Args: {
+          p_months?: number | null
+        }
+        Returns: number
       }
     }
     Enums: {

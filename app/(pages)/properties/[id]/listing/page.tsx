@@ -42,11 +42,26 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
         title="Listing"
         description={listing.propertyName}
         actions={
-          <Link href={`/properties/${id}/edit`} className={buttonVariants({ variant: "outline" })}>
-            Edit property
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href={`/properties/${id}/guest-settings`} className={buttonVariants({ variant: "outline" })}>
+              Guest emails
+            </Link>
+            <Link href={`/properties/${id}/edit`} className={buttonVariants({ variant: "outline" })}>
+              Edit property
+            </Link>
+          </div>
         }
       />
+      <p className="max-w-2xl rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+        Looking for the cancellation policy or the emails guests receive? They are on the{" "}
+        <Link
+          href={`/properties/${id}/guest-settings`}
+          className="font-medium text-foreground underline underline-offset-4"
+        >
+          Guest emails &amp; cancellation
+        </Link>{" "}
+        page.
+      </p>
       <PublishPanel
         propertyId={id}
         isPublished={listing.isPublished}

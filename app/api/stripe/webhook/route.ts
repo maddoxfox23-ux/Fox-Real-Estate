@@ -3,6 +3,7 @@ import { z } from "zod";
 import type Stripe from "stripe";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe/client";
+import { sendDueEmails } from "@/lib/email/dispatch";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -77,6 +78,15 @@ export async function POST(req: Request): Promise<NextResponse> {
 
       switch (row.result) {
         case "confirmed":
+          // Best effort: a mail problem must never change the 200 or lose the confirmation.
+          // Anything not sent here is picked up by the send-emails cron.
+          try {
+            await sendDueEmails(5);
+          } catch (mailError) {
+            console.error("[stripe webhook] sending confirmation emails failed", mailError);
+          }
+          return NextResponse.json({ received: true });
+
         case "already_confirmed":
         case "duplicate_event":
           return NextResponse.json({ received: true });
