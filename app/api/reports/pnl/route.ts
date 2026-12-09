@@ -1,5 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
 import { getPropertyPnl } from "@/actions/reports";
+import { REPORTS_FORBIDDEN } from "@/lib/validations/admin-types";
 import { asciiSlug, moneyCell, toCsv, type CsvCell } from "@/lib/reports/csv";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +26,7 @@ export async function GET(request: Request): Promise<Response> {
     const result = await getPropertyPnl(propertyId, params.get("period") ?? undefined);
     if (!result.ok) {
       if (result.error === "Not signed in") return text(result.error, 401);
+      if (result.error === REPORTS_FORBIDDEN) return text(result.error, 403);
       return text(result.error, result.error === "Property not found" ? 404 : 400);
     }
     const pnl = result.data;

@@ -371,3 +371,37 @@ The cancellation email is sent by the cron after the refund is recorded (or 10 m
 **Auth**: same. **Response**: `{ expired: number|null, anonymized: number|null }` (null if that step failed; 500 only if both failed). Runs `expire_stale_holds` and `anonymize_old_guest_data(null)`. Run daily.
 ### POST /api/stripe/webhook (changed)
 After a booking is newly confirmed it best-effort sends up to 5 due emails; failures never change the 200.
+
+---
+
+# 6B-1 admin
+
+Server Actions in `@/actions/admin` (all return `ActionResult<T>`). Types and constants for client components: `@/lib/validations/admin-types` (no zod). Schemas: `@/lib/validations/admin` (re-exports the types).
+
+## Server-only helpers (never import from "use client")
+- `@/lib/auth/require-admin`: `requireAdmin(opts?: { action?: "read"|"update" }) => Promise<AdminAccess>` (pages/layouts; redirects to `/sign-in` when signed out, `/dashboard` when lacking admin.read, or admin.update if `action: "update"`); `assertAdmin(action) => ActionResult<AdminAccess>` (actions; error "Forbidden"); `getMyAdminAccess() => { canAccessAdmin: boolean }` (gear icon). `AdminAccess = { userId, accountId, isPlatformAdmin, canRead, canUpdate, permissions: RolePermission[] }`. canRead = admin.read OR platform admin; canUpdate = admin.update only (a platform admin who is not an admin of the account is read-only).
+- `@/lib/auth/permissions`: `hasPermission(accountId, entity, action)` (fails closed), `fetchMyPermissions(accountId)`.
+- `@/lib/auth/reverification`: `requireRecentAuth()`.
+
+## Common errors
+"Not signed in", "No account found", "Forbidden" (no admin permission), "Please fix the highlighted fields" + `fieldErrors`, "Role not found", "Member not found", `"reverification_required"` (exact string, constant `REVERIFICATION_REQUIRED`; writes only, returned after validation and before any database call), generic "Something went wrong. Please try again."
+Database codes are mapped to: AR001 "An account must keep at least one Owner."; AR002 "You can't change your own role or the permissions of your own role."; AR003 "You can't give out a role or permission that is above your own access."; AR004 "This role is still assigned to members. Move them to another role first." / "The Owner role is fixed and can't be changed." / "Built-in roles can't be renamed or deleted."; AR005 "Role not found" / "Member not found"; 42501 "You don't have permission to do that"; 23505 "A role with this name already exists." (+ `fieldErrors.name`).
+
+## Actions (read = needs admin.read; write = needs admin.update + recent password re-entry)
+| Action | Signature | Notes |
+|---|---|---|
+| `listRoles` | `() => ActionResult<RoleSummary[]>` | read. System roles first (Owner, Member, Manager, Bookkeeper, Viewer), then custom by name. `memberCount` counts members with no role yet under Member |
+| `getRole` | `(id) => ActionResult<RoleDetail>` | read. `permissions` always 8 entries in `ADMIN_ENTITIES` order |
+| `createRole` | `(input: { name, description?, copyFromRoleId? }) => ActionResult<{ id }>` | write. name 1-60, description <= 300. Copy fails (and the new role is removed) if the source has access the editor lacks (AR003) |
+| `updateRole` | `(id, { name, description? }) => ActionResult<{ id }>` | write. System roles cannot be renamed (`fieldErrors.name`); description can change |
+| `deleteRole` | `(id) => ActionResult<{ id }>` | write. Blocked for system roles and roles with members |
+| `setRolePermissions` | `(roleId, permissions: RolePermission[]) => ActionResult<{ id }>` | write. Entities not listed are untouched; no duplicates. Owner role refused. Only changed rows are written, in separate statements: on failure the message ends "Some changes may have been saved. Reload to see the current permissions." |
+| `listMembers` | `() => ActionResult<AdminMember[]>` | read. RPC `admin_list_members`. NOTE: different from `@/actions/accounts` `listMembers` |
+| `setMemberRole` | `(userId, roleId) => ActionResult<{ userId, roleId }>` | write. RPC `admin_set_member_role` |
+| `listAuditLog` | `(filters?: AuditFilters) => ActionResult<{ rows: AuditRow[]; total; page; pageSize }>` | read. Newest first, always the active account. Filters: entity (table name e.g. `properties`, `account_roles`, `accounts_memberships`), action (`insert`/`update`/`delete`), actorUserId, dateFrom/dateTo (YYYY-MM-DD, inclusive, UTC), page (>=1, default 1), pageSize (1-100, default 25). Blank strings/null mean "no filter". A page past the end returns page 1 (read `page` from the result) |
+| `getAdminOverview` | `() => ActionResult<AdminOverview>` | read. `{ memberCount, roleCount, auditEventsLast7Days, isPlatformAdmin, recentAudit (5) }` |
+
+Revalidates `/admin`, `/admin/roles`, `/admin/roles/<id>`, `/admin/members`, `/admin/audit` (and `/account` for member role changes).
+
+## Reports permission (changed, no behavior change for default roles)
+`getPropertyPnl`, `getPortfolioReport`, `getIncomeExpenseSummary` and `GET /api/reports/expenses|pnl|portfolio` now require `reports.read`. Denied: actions return `{ ok: false, error: REPORTS_FORBIDDEN }` ("You don't have permission to view reports"); routes return 403 text/plain with the same message.

@@ -65,6 +65,8 @@ export type Database = {
           user_id: string
           role: Database['public']['Enums']['account_role']
           created_at: string
+          // 6B-1: kept in sync with `role` by a trigger (Owner role <-> 'owner'); null only before backfill.
+          role_id: string | null
         }
         Insert: {
           id?: string
@@ -72,6 +74,7 @@ export type Database = {
           user_id: string
           role?: Database['public']['Enums']['account_role']
           created_at?: string
+          role_id?: string | null
         }
         Update: {
           id?: string
@@ -79,6 +82,7 @@ export type Database = {
           user_id?: string
           role?: Database['public']['Enums']['account_role']
           created_at?: string
+          role_id?: string | null
         }
         Relationships: [
           {
@@ -87,6 +91,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'accounts'
             referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'accounts_memberships_role_fkey'
+            columns: ['role_id', 'account_id']
+            isOneToOne: false
+            referencedRelation: 'account_roles'
+            referencedColumns: ['id', 'account_id']
           },
         ]
       }
@@ -1077,6 +1088,118 @@ export type Database = {
           },
         ]
       }
+      // 6B-1: per-account roles. Members read; writes need admin.update (RLS + guard triggers).
+      account_roles: {
+        Row: {
+          id: string
+          account_id: string
+          name: string
+          description: string | null
+          is_system: boolean
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          account_id: string
+          name: string
+          description?: string | null
+          is_system?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          account_id?: string
+          name?: string
+          description?: string | null
+          is_system?: boolean
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'account_roles_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      role_permissions: {
+        Row: {
+          role_id: string
+          account_id: string
+          entity: Database['public']['Enums']['admin_entity']
+          can_create: boolean
+          can_read: boolean
+          can_update: boolean
+          can_delete: boolean
+        }
+        Insert: {
+          role_id: string
+          // Filled from the role by a trigger when omitted.
+          account_id?: string
+          entity: Database['public']['Enums']['admin_entity']
+          can_create?: boolean
+          can_read?: boolean
+          can_update?: boolean
+          can_delete?: boolean
+        }
+        Update: {
+          role_id?: string
+          account_id?: string
+          entity?: Database['public']['Enums']['admin_entity']
+          can_create?: boolean
+          can_read?: boolean
+          can_update?: boolean
+          can_delete?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'role_permissions_role_fkey'
+            columns: ['role_id', 'account_id']
+            isOneToOne: false
+            referencedRelation: 'account_roles'
+            referencedColumns: ['id', 'account_id']
+          },
+        ]
+      }
+      // Append-only. Read-only for clients (admin.read or platform admin); written by triggers only.
+      audit_log: {
+        Row: {
+          id: string
+          account_id: string
+          actor_user_id: string | null
+          entity: string
+          record_id: string | null
+          action: 'insert' | 'update' | 'delete'
+          old_data: Json | null
+          new_data: Json | null
+          changed_at: string
+        }
+        Insert: {
+          id?: string
+          account_id: string
+          actor_user_id?: string | null
+          entity: string
+          record_id?: string | null
+          action: 'insert' | 'update' | 'delete'
+          old_data?: Json | null
+          new_data?: Json | null
+          changed_at?: string
+        }
+        Update: {
+          id?: string
+          account_id?: string
+          actor_user_id?: string | null
+          entity?: string
+          record_id?: string | null
+          action?: 'insert' | 'update' | 'delete'
+          old_data?: Json | null
+          new_data?: Json | null
+          changed_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -1407,6 +1530,50 @@ export type Database = {
         }
         Returns: number
       }
+      // 6B-1: callable by authenticated users; permission-checked inside (admin.read / admin.update or platform admin).
+      // Errors: 42501 permission_denied, 28000 not authenticated, AR001 last_owner, AR002 cannot change own role,
+      // AR003 role_above_your_permissions, AR004 system role / role in use, AR005 role_not_found | member_not_found.
+      admin_list_members: {
+        Args: {
+          p_account_id: string
+        }
+        Returns: {
+          user_id: string
+          email: string | null
+          full_name: string | null
+          role: string
+          role_id: string | null
+          role_name: string | null
+          joined_at: string
+          is_self: boolean
+        }[]
+      }
+      admin_set_member_role: {
+        Args: {
+          p_account_id: string
+          p_user_id: string
+          p_role_id: string
+        }
+        Returns: undefined
+      }
+      // 6B-1 follow-up: caller-only (user taken from the JWT, no user id arg). Authenticated only.
+      // Empty array when not a member. Owner = all four flags true for every entity. Ordered by entity.
+      my_permissions: {
+        Args: {
+          p_account_id: string
+        }
+        Returns: {
+          entity: string
+          can_create: boolean
+          can_read: boolean
+          can_update: boolean
+          can_delete: boolean
+        }[]
+      }
+      am_platform_admin: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
     }
     Enums: {
       account_role: 'owner' | 'member'
@@ -1417,6 +1584,7 @@ export type Database = {
       payment_method: 'cash' | 'check' | 'transfer' | 'other'
       booking_status: 'confirmed' | 'cancelled' | 'pending_payment' | 'expired'
       booking_payment_kind: 'deposit' | 'payment' | 'refund'
+      admin_entity: 'properties' | 'tenants' | 'leases' | 'bookings' | 'expenses' | 'reports' | 'settings' | 'admin'
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1449,6 +1617,7 @@ export const Constants = {
       payment_method: ['cash', 'check', 'transfer', 'other'],
       booking_status: ['confirmed', 'cancelled', 'pending_payment', 'expired'],
       booking_payment_kind: ['deposit', 'payment', 'refund'],
+      admin_entity: ['properties', 'tenants', 'leases', 'bookings', 'expenses', 'reports', 'settings', 'admin'],
     },
   },
 } as const

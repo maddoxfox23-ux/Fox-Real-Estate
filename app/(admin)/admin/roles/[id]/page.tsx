@@ -1,0 +1,51 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { deleteRole, getRole, setRolePermissions, updateRole } from "@/actions/admin";
+import { RoleEditor } from "@/components/admin/role-editor";
+import { PageHeader } from "@/components/layout/page-header";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { requireAdmin } from "@/lib/auth/require-admin";
+
+export const metadata: Metadata = { title: "Edit role" };
+
+export default async function AdminRolePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const access = await requireAdmin();
+  const result = await getRole(id);
+  if (!result.ok) notFound();
+  const role = result.data;
+
+  return (
+    <div className="grid gap-6">
+      <PageHeader
+        title={role.name}
+        description={
+          <span className="flex flex-wrap items-center gap-2">
+            <Badge variant={role.isSystem ? "secondary" : "outline"}>
+              {role.isSystem ? "Built-in" : "Custom"}
+            </Badge>
+            <span>
+              {role.memberCount} {role.memberCount === 1 ? "member" : "members"} with this role
+            </span>
+          </span>
+        }
+        actions={
+          <Link href="/admin/roles" className={buttonVariants({ variant: "outline" })}>
+            Back to roles
+          </Link>
+        }
+      />
+      <RoleEditor
+        // A fresh editor per saved version keeps its edit state in step with the server.
+        key={`${role.id}:${role.name}`}
+        role={role}
+        readOnly={!access.canUpdate}
+        updateAction={updateRole}
+        permissionsAction={setRolePermissions}
+        deleteAction={deleteRole}
+      />
+    </div>
+  );
+}

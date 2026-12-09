@@ -4,6 +4,8 @@ import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentAccount } from "@/actions/accounts";
+import { hasPermission } from "@/lib/auth/permissions";
+import { REPORTS_FORBIDDEN } from "@/lib/validations/admin-types";
 import {
   resolvePeriod,
   type CategoryAmount,
@@ -120,6 +122,9 @@ export async function getPropertyPnl(
   try {
     const current = await getCurrentAccount();
     if (!current.ok) return current;
+    if (!(await hasPermission(current.data.id, "reports", "read"))) {
+      return { ok: false, error: REPORTS_FORBIDDEN };
+    }
 
     const resolved = resolvePeriod(period, todayUtc());
     const supabase = await createSupabaseServerClient();
@@ -178,6 +183,9 @@ export async function getPortfolioReport(period?: string): Promise<ActionResult<
   try {
     const current = await getCurrentAccount();
     if (!current.ok) return current;
+    if (!(await hasPermission(current.data.id, "reports", "read"))) {
+      return { ok: false, error: REPORTS_FORBIDDEN };
+    }
 
     const resolved = resolvePeriod(period, todayUtc());
     const supabase = await createSupabaseServerClient();
@@ -279,6 +287,9 @@ export async function getIncomeExpenseSummary(): Promise<ActionResult<IncomeExpe
   try {
     const current = await getCurrentAccount();
     if (!current.ok) return current;
+    if (!(await hasPermission(current.data.id, "reports", "read"))) {
+      return { ok: false, error: REPORTS_FORBIDDEN };
+    }
 
     const today = todayUtc();
     const month = resolvePeriod(today.slice(0, 7), today);

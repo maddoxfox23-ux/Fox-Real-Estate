@@ -1,0 +1,53 @@
+{
+  "agent": "backend-dev",
+  "phase": "6B-1",
+  "task_id": "6b1",
+  "status": "DONE",
+  "summary": "Admin permission helpers (requireAdmin/assertAdmin/getMyAdminAccess), Clerk step-up for role writes, Zod schemas, ten admin server actions with friendly DB error mapping, and reports.read checks on report actions and routes. NOT type-checked (no shell): run tsc and lint.",
+  "artifacts": [
+    "lib/auth/require-admin.ts",
+    "lib/auth/permissions.ts",
+    "lib/auth/reverification.ts",
+    "lib/validations/admin-types.ts",
+    "lib/validations/admin.ts",
+    "actions/admin.ts",
+    "actions/reports.ts (modified: reports.read check)",
+    "app/api/reports/expenses/route.ts (modified: reports.read check, 403)",
+    "app/api/reports/pnl/route.ts (modified: 403 mapping)",
+    "app/api/reports/portfolio/route.ts (modified: 403 mapping)",
+    ".claude/tasks/completed/api-contract.md (6B-1 admin section appended)",
+    ".claude/tasks/completed/backend-dev-6b1.json"
+  ],
+  "actions": ["listRoles", "getRole", "createRole", "updateRole", "deleteRole", "setRolePermissions", "listMembers", "setMemberRole", "listAuditLog", "getAdminOverview"],
+  "error_mapping": {
+    "42501": "You don't have permission to do that",
+    "28000": "Not signed in",
+    "AR001": "An account must keep at least one Owner.",
+    "AR002": "You can't change your own role or the permissions of your own role.",
+    "AR003": "You can't give out a role or permission that is above your own access.",
+    "AR004": "by DB message: role_in_use -> 'This role is still assigned to members...'; owner_role_fixed -> 'The Owner role is fixed...'; system_role_fixed -> 'Built-in roles can't be renamed or deleted.'; otherwise 'This role can't be changed.'",
+    "AR005": "member_not_found -> 'Member not found'; otherwise 'Role not found'",
+    "23505": "A role with this name already exists. (+ fieldErrors.name)",
+    "other": "Something went wrong. Please try again. (raw error logged server-side only)"
+  },
+  "reverification_status": {
+    "implemented": true,
+    "how": "lib/auth/reverification.ts requireRecentAuth(): auth().has({ reverification: { level: 'first_factor', afterMinutes: 10 } }) from @clerk/nextjs 7.12.2 (types verified in node_modules: WithReverification on has()). Returns { ok:false, error:'reverification_required' } (constant REVERIFICATION_REQUIRED in lib/validations/admin-types.ts). Called in createRole, updateRole, deleteRole, setRolePermissions, setMemberRole AFTER assertAdmin and Zod validation, BEFORE any database call.",
+    "not_verified_at_runtime": [
+      "Clerk labels reverification a beta feature. It fails closed: if the session token has no factor-verification claim, every write returns reverification_required. If that happens, check the Clerk dashboard session settings; the fix is on the Clerk side, not in code.",
+      "ActionResult has no error-code field, so the signal is the exact error string 'reverification_required'. Clerk's useReverification() hook auto-detects only Clerk's own error object (reverificationError()), not this string. Frontend must, on that string, start the Clerk flow itself (for example useReverification with a fetcher that returns the Clerk hint, or session.startVerification({ level: 'first_factor' })) and then retry the same action once."
+    ]
+  },
+  "decisions_to_confirm": [
+    "canUpdate comes only from the account's admin.update. A platform admin who is not an Owner/admin of the active account is read-only in the UI even though the database would allow the writes (matches 'read-only' in the brief).",
+    "setRolePermissions is not atomic (separate insert/update statements). A single RPC from database-dev would make it atomic; not requested.",
+    "createRole with copyFromRoleId inserts the role then its permissions; if the copy is refused (AR003) the new role is deleted again (best effort, logged)."
+  ],
+  "warnings": [
+    "No shell: tsc, lint and build were NOT run. Highest-risk typing spots: has({ reverification }) call in lib/auth/reverification.ts; Zod v4 transform/refine chains in lib/validations/admin.ts; query-builder reassignment in listAuditLog.",
+    "Migration 20261217000001 must be applied before any of this works (my_permissions, am_platform_admin, admin_list_members, admin_set_member_role, new tables). Until then reports.read checks fail closed and block reports.",
+    "Report actions now do one extra RPC (my_permissions) per call, memoized per request.",
+    "Pre-existing: actions/accounts.ts also exports listMembers (different shape). Not changed."
+  ],
+  "revert": "Delete lib/auth/, lib/validations/admin.ts, lib/validations/admin-types.ts, actions/admin.ts and the 6B-1 section of api-contract.md. In actions/reports.ts remove the two imports (hasPermission, REPORTS_FORBIDDEN) and the three 'hasPermission(... \"reports\", \"read\")' blocks; in app/api/reports/expenses/route.ts remove the added imports and the try-block check; in pnl/portfolio routes remove the REPORTS_FORBIDDEN import and 403 lines. (git checkout on those four files restores them.)"
+}

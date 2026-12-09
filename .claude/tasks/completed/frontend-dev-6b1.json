@@ -1,0 +1,48 @@
+{
+  "agent": "frontend-dev",
+  "task_id": "6b1",
+  "status": "DONE",
+  "summary": "Built the /admin console shell (own layout and menu) with overview, roles list/editor with permission matrix, members role assignment, and audit log with diff dialog; added a server-decided Admin link in the main nav.",
+  "artifacts": [
+    "app/(admin)/layout.tsx",
+    "app/(admin)/admin/page.tsx",
+    "app/(admin)/admin/loading.tsx",
+    "app/(admin)/admin/roles/page.tsx",
+    "app/(admin)/admin/roles/loading.tsx",
+    "app/(admin)/admin/roles/[id]/page.tsx",
+    "app/(admin)/admin/roles/[id]/loading.tsx",
+    "app/(admin)/admin/members/page.tsx",
+    "app/(admin)/admin/members/loading.tsx",
+    "app/(admin)/admin/audit/page.tsx",
+    "app/(admin)/admin/audit/loading.tsx",
+    "components/admin/admin-shared.tsx",
+    "components/admin/admin-nav.tsx",
+    "components/admin/create-role-dialog.tsx",
+    "components/admin/role-editor.tsx",
+    "components/admin/members-table.tsx",
+    "components/admin/audit-filters.tsx",
+    "components/admin/audit-table.tsx",
+    "components/nav/app-nav.tsx (modified: showAdminLink prop + AdminLink)",
+    "app/(pages)/layout.tsx (modified: getMyAdminAccess fetch + prop)"
+  ],
+  "routes": ["/admin", "/admin/roles", "/admin/roles/[id]", "/admin/members", "/admin/audit"],
+  "skipped": [
+    "Tooltips: no tooltip component exists in components/ui and none was added; disabled own-role select uses a title attribute plus visible helper text instead.",
+    "react-hook-form + zod on the create/edit role forms: no admin Zod schema exists in lib/validations yet, so forms use simple controlled state and display server fieldErrors. Swap in the backend schema later if wanted.",
+    "No new shadcn components added (native checkboxes for the matrix, existing Dialog for confirm/diff/create).",
+    "Settings hub, Custom fields, Views & forms: shown as disabled 'Coming soon' items, no routes."
+  ],
+  "warnings": [
+    "Written before the backend files existed (actions/admin.ts, lib/auth/require-admin.ts, lib/validations/admin-types.ts were absent). tsc may report mismatches; check these assumptions first.",
+    "ASSUMED: getMyAdminAccess is exported from '@/lib/auth/require-admin' and returns a plain {canAccessAdmin} (not ActionResult). Used in app/(pages)/layout.tsx, wrapped in try/catch so failures hide the link.",
+    "ASSUMED: listAuditLog returns ActionResult<{ rows: AuditRow[]; total: number }>. Only app/(admin)/admin/audit/page.tsx depends on this.",
+    "ASSUMED: getAdminOverview and the list/get actions return ActionResult<...> with the documented shapes (types inferred, not imported).",
+    "ASSUMED audit action values for the filter are lowercase 'insert' | 'update' | 'delete'; and the entity filter offers the 8 permission areas. If the audit log stores table names (e.g. account_roles, role_permissions) the filter dropdowns in components/admin/audit-filters.tsx need adjusting. Unknown values still display (humanized).",
+    "ASSUMED action input shapes: createRole({name, description, copyFromRoleId?}), updateRole(id, {name, description}) with description as a string (empty string when blank), setRolePermissions(roleId, RolePermission[]).",
+    "Owner role is detected as isSystem && name === 'Owner' (case-insensitive); the page is fully read-only for it. Other built-in roles: name locked, description and permissions editable, not deletable. Roles with members are not deletable from the UI (button disabled with explanation).",
+    "Audit times are shown in UTC (labelled) so server and browser render identical text.",
+    "'reverification_required' handling lives in adminErrorMessage() in components/admin/admin-shared.tsx (one place).",
+    "lib/utils/ directory deliberately not created: it would collide with the existing lib/utils.ts (cn); shared helpers live in components/admin/admin-shared.tsx."
+  ],
+  "revert": "Delete app/(admin)/ and components/admin/. Then in components/nav/app-nav.tsx remove the Cog import, the showAdminLink prop, AdminLink function and its two usages; in app/(pages)/layout.tsx restore `const result = await listMyAccounts();`, remove canShowAdminLink, the getMyAdminAccess import and the showAdminLink prop. Or: git checkout -- components/nav/app-nav.tsx app/(pages)/layout.tsx and delete the two new folders."
+}

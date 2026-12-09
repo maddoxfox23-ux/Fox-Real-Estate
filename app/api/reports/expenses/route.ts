@@ -1,6 +1,9 @@
 import { auth } from "@clerk/nextjs/server";
 import { listExpenses } from "@/actions/expenses";
+import { hasPermission } from "@/lib/auth/permissions";
 import { moneyCell, toCsv } from "@/lib/reports/csv";
+import { getCurrentAccountCached } from "@/lib/supabase/current-account";
+import { REPORTS_FORBIDDEN } from "@/lib/validations/admin-types";
 import { parseExpenseFilters } from "@/lib/validations/expense";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +22,12 @@ export async function GET(request: Request): Promise<Response> {
   if (!userId) return text("Not signed in", 401);
 
   try {
+    // reports.read is checked first; if the account cannot be resolved, listExpenses reports that error below.
+    const account = await getCurrentAccountCached();
+    if (account.ok && !(await hasPermission(account.data.id, "reports", "read"))) {
+      return text(REPORTS_FORBIDDEN, 403);
+    }
+
     const params = new URL(request.url).searchParams;
     const input = {
       property: params.get("property") ?? undefined,

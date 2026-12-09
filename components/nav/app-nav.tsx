@@ -7,6 +7,7 @@ import { UserButton } from "@clerk/nextjs";
 import {
   BarChart3,
   CalendarDays,
+  Cog,
   FileText,
   LayoutDashboard,
   MenuIcon,
@@ -38,7 +39,25 @@ const LINKS: { href: string; label: string; icon: LucideIcon }[] = [
 type AppNavProps = {
   accounts?: SwitcherAccount[];
   switchAccountAction?: ComponentProps<typeof AccountSwitcher>["action"];
+  /** Decided on the server; only controls whether the link is shown. The admin pages re-check access. */
+  showAdminLink?: boolean;
 };
+
+function AdminLink({ onNavigate, className }: { onNavigate?: () => void; className?: string }) {
+  return (
+    <Link
+      href="/admin"
+      onClick={onNavigate}
+      className={cn(
+        "flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+        className,
+      )}
+    >
+      <Cog className="size-4 shrink-0" aria-hidden="true" />
+      Admin
+    </Link>
+  );
+}
 
 function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
   return (
@@ -69,7 +88,7 @@ function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () 
   );
 }
 
-export function AppNav({ accounts = [], switchAccountAction }: AppNavProps) {
+export function AppNav({ accounts = [], switchAccountAction, showAdminLink = false }: AppNavProps) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -113,6 +132,11 @@ export function AppNav({ accounts = [], switchAccountAction }: AppNavProps) {
         <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-2">
           <NavLinks pathname={pathname} />
         </nav>
+        {showAdminLink ? (
+          <div className="border-t px-3 py-2">
+            <AdminLink />
+          </div>
+        ) : null}
         <div className="flex items-center justify-between gap-2 border-t p-3">
           {switchAccountAction ? (
             accounts.length > 1 ? (
@@ -164,6 +188,11 @@ export function AppNav({ accounts = [], switchAccountAction }: AppNavProps) {
               <nav aria-label="Main">
                 <NavLinks pathname={pathname} onNavigate={() => setOpen(false)} />
               </nav>
+              {showAdminLink ? (
+                <div className="mt-2 border-t pt-2">
+                  <AdminLink onNavigate={() => setOpen(false)} />
+                </div>
+              ) : null}
               {switchAccountAction ? (
                 <div className="mt-3 border-t pt-3">
                   {accounts.length > 1 ? (

@@ -1,0 +1,119 @@
+{
+  "agent": "database-dev",
+  "phase": "6B-1",
+  "task_id": "6b1",
+  "status": "DONE",
+  "summary": "Admin roles, per-account permissions, platform-admin table, append-only audit log, restrictive RLS enforcement and two admin RPCs, written as one idempotent migration with a 136-assertion pgTAP file. NOTHING WAS EXECUTED (no shell): the migration and tests are unrun and must be applied and run by the main session first.",
+  "artifacts": [
+    "supabase/migrations/20261217000001_phase6b1_admin_roles_audit.sql",
+    "supabase/tests/08_admin_roles_audit.test.sql",
+    "supabase/debug/08_admin_roles_audit.debug.sql",
+    "src/types/supabase.ts (hand-updated)",
+    ".claude/tasks/completed/database-dev-6b1.json"
+  ],
+  "migration_order": "ONE file, one run. No value is added to an existing enum (admin_entity is a brand-new type), so no two-transaction split is needed.",
+  "platform_admin_one_liner": "insert into private.platform_admins (user_id) values ('user_REPLACE_WITH_CLERK_USER_ID') on conflict do nothing;   -- run in the Supabase SQL Editor only. The same line is in the migration header. No UI, RPC, policy or grant can add a platform admin.",
+  "what_the_owner_must_run": [
+    "1. Paste supabase/migrations/20261217000001_phase6b1_admin_roles_audit.sql into the Supabase SQL Editor and run it once (safe to re-run). It also backfills roles for existing accounts and fills role_id for existing members (owner -> Owner, member -> Member).",
+    "2. Run the platform-admin one-liner above with your own Clerk user id (Clerk dashboard -> Users -> your user -> User ID, starts with user_).",
+    "3. Tell the main session so it runs: supabase test db (or the 08 debug copy: it prints only failing rows, empty result = pass). Tests 00-07 must also be re-run; they are expected to pass unchanged."
+  ],
+  "tables": {
+    "public.account_roles": "id uuid pk, account_id, name (unique per account), description, is_system, created_at. unique(id, account_id). Members of the account read; writes need admin.update (or platform admin); system roles cannot be inserted, renamed, flagged or deleted; a role in use cannot be deleted.",
+    "public.role_permissions": "pk(role_id, entity); account_id (added so RLS and audit are account-scoped; optional on insert, a trigger fills it from the role); entity admin_entity; can_create/can_read/can_update/can_delete booleans. Composite FK (role_id, account_id) -> account_roles. Same read/write rules as roles.",
+    "public.accounts_memberships.role_id": "New nullable uuid; composite FK (role_id, account_id) -> account_roles(id, account_id), DEFERRABLE INITIALLY DEFERRED. Legacy column role (owner|member) is kept and kept in sync by trigger: Owner role <-> 'owner', every other role <-> 'member'. So every existing owner-only policy behaves as before.",
+    "public.audit_log": "id uuid pk, account_id, actor_user_id text (JWT sub, null for system work), entity text (table name), record_id text (role_permissions uses 'role_id:entity'), action ('insert'|'update'|'delete'), old_data jsonb, new_data jsonb, changed_at. Indexes (account_id, changed_at desc) and (entity, record_id). Read-only for clients; only admin.read members or the platform admin can read; UPDATE/DELETE/TRUNCATE blocked for everyone by trigger (SQLSTATE AU001).",
+    "private.platform_admins": "user_id text pk, created_at. RLS on, no policy, every privilege revoked from anon/authenticated/service_role. Written only from the SQL Editor."
+  },
+  "enum_entity_list": {
+    "type": "public.admin_entity",
+    "values": ["properties", "tenants", "leases", "bookings", "expenses", "reports", "settings", "admin"],
+    "actions": ["create", "read", "update", "delete"]
+  },
+  "functions": {
+    "public (callable by authenticated through PostgREST rpc)": [
+      "admin_list_members(p_account_id uuid) returns table (user_id text, email text, full_name text, role text, role_id uuid, role_name text, joined_at timestamptz, is_self boolean). Needs admin.read in the account or platform admin, else 42501. Ordered by join time. Definer.",
+      "admin_set_member_role(p_account_id uuid, p_user_id text, p_role_id uuid) returns void. Needs admin.update in the account or platform admin, else 42501. Role must belong to the account (AR005 role_not_found); member must exist (AR005 member_not_found). The membership guard trigger then enforces the rules below. Definer.",
+      "my_permissions(p_account_id uuid) returns table (entity text, can_create boolean, can_read boolean, can_update boolean, can_delete boolean). CALLER only (JWT sub; no user id parameter). Empty if not a member or no JWT. Legacy role 'owner' = all four flags true for all 8 entities; otherwise the rows of the member's role (null role_id falls back to the system Member role). Platform admin gets no extra rows. Ordered by entity. language plpgsql, stable, security definer, search_path=''. EXECUTE: authenticated only (revoked from public/anon).",
+      "am_platform_admin() returns boolean. No parameters; select private.is_platform_admin(). language sql, stable, security definer, search_path=''. EXECUTE: authenticated only (revoked from public/anon). False for non-admins.",
+      "Existing and unchanged: bootstrap_account, accept_invite (new members get role_id automatically via trigger)."
+    ],
+    "private (used inside policies/triggers; execute granted to authenticated for the first four)": [
+      "private.is_platform_admin() returns boolean",
+      "private.permitted_account_ids(p_entity text, p_action text) returns setof uuid  -- accounts where the current user may do the action; used as: account_id in (select private.permitted_account_ids('leases','update'))",
+      "private.has_permission(p_account_id uuid, p_entity text, p_action text) returns boolean  -- wrapper over permitted_account_ids; owner always true for a VALID entity/action; unknown entity or action is false for everyone",
+      "internal only (no execute for API roles): caller_can_manage_role, seed_account_roles, create_default_account_roles, memberships_role_guard, account_roles_guard, role_permissions_guard, audit_row, audit_log_immutable"
+    ]
+  },
+  "error_codes": {
+    "42501": "permission denied (RPC or RLS)",
+    "28000": "not authenticated (RPCs)",
+    "AR001": "last_owner: an account must keep at least one Owner",
+    "AR002": "cannot change your own role or your own role's permissions",
+    "AR003": "role/permission above your own permissions, or a non-owner touching an Owner",
+    "AR004": "system role is fixed (no delete/rename/create), Owner permissions fixed, or role still in use",
+    "AR005": "role_not_found or member_not_found",
+    "AU001": "audit_log is append-only"
+  },
+  "default_role_matrix_CRUD": {
+    "legend": "C=create R=read U=update D=delete, - = not allowed",
+    "Owner": "all eight entities CRUD, including admin",
+    "Member (identical to today)": "properties CRUD; tenants CRUD; leases CRU-; bookings CRU-; expenses CRU-; reports -R--; settings CRU-; admin ----",
+    "Manager": "properties CRU-; tenants CRUD; leases CRUD; bookings CRUD; expenses CRUD; reports -R--; settings CRU-; admin ----",
+    "Bookkeeper": "properties -R--; tenants -R--; leases -R--; bookings -R--; expenses CRUD; reports -R--; settings -R--; admin ----",
+    "Viewer": "properties, tenants, leases, bookings, expenses, reports, settings all -R--; admin ----",
+    "note": "Owner permissions are fixed (also enforced: owners are always allowed). Other system roles can have their permissions edited by an admin, never beyond what that admin holds."
+  },
+  "rls_enforcement": {
+    "mechanism": "RESTRICTIVE policies named <table>_rbac_select/insert/update/delete (to authenticated). They are ANDed with the existing permissive policies, so they can only narrow. Defaults reproduce today exactly (member delete on properties/tenants allowed; delete on leases, bookings, expenses and payments stays owner-only because the old policy still applies).",
+    "tables_to_entity": {
+      "properties": "properties", "property_photos": "properties",
+      "tenants": "tenants",
+      "leases": "leases", "rent_payments": "leases",
+      "bookings": "bookings", "booking_payments": "bookings",
+      "expenses": "expenses",
+      "booking_settings": "settings", "property_booking_settings": "settings",
+      "expense_categories": "expenses (insert/update/delete only; standard category rows stay readable by all)"
+    },
+    "deviation_from_brief": "Policies call private.permitted_account_ids(entity, action) (an uncorrelated set evaluated once per query) instead of (select has_permission(account_id, ...)) per row. Same result, cheaper; has_permission still exists for server code."
+  },
+  "guards_summary": [
+    "A member can never change their own role (AR002), including through the RPC, direct table update, or role_id update.",
+    "Granting a role needs admin.update AND every permission in that role held by the grantor (owners may grant anything). Non-owners can never hand out, or demote, the Owner role (AR003).",
+    "Editing role_permissions: Owner role fixed (AR004); you cannot edit your own role's permissions (AR002); you cannot raise a flag you do not hold yourself (AR003).",
+    "Last Owner cannot be removed or demoted (AR001). Account deletion still cascades (guards step aside when the account row is gone).",
+    "Direct role_id/role updates on accounts_memberships by owners (existing owner-only policy) still work and stay in sync."
+  ],
+  "audit_details": {
+    "audited_tables": ["properties", "tenants", "leases", "bookings", "expenses", "account_roles", "role_permissions", "accounts_memberships"],
+    "actor": "JWT sub; null for public checkout, cron, service-role and SQL Editor work",
+    "sensitive_data_confirmation": "None of these tables hold secrets, keys or tokens. They do hold personal data: bookings snapshots have guest_name, guest_email, guest_phone and notes REMOVED (guest data is anonymized by retention, the audit log must not outlive that). tenants snapshots keep email/phone/notes (admin-only readable; no retention rule exists for tenants). Stripe ids on bookings are kept (identifiers, not secrets).",
+    "not_logged": "Seeding of the default roles for a new account (trigger depth > 1) is not logged; no-op updates are skipped."
+  },
+  "known_limits_and_followups": [
+    "NOT EXECUTED: no shell was available. SQL and pgTAP were checked by reading only. Run the migration and tests before relying on them; report any failing assertion number.",
+    "Tests 00-07 were reviewed (00, 01, 02, 03 fully; 04-07 by pattern) and should pass unchanged: fixtures insert accounts/memberships as postgres, which now auto-creates roles and sets role_id; Member/Owner behaviour is identical. Not proven until run.",
+    "Service-role code (lib/supabase/admin.ts) and SQL Editor work carry no JWT and so pass the guards by design (the guards trust 'no signed-in user'). Backend must never use the service-role client to change roles or permissions; always call admin_set_member_role / user-client writes.",
+    "'reports' entity is not enforceable at table level (reports are RPCs over entity tables). Backend must check has_permission(account,'reports','read') in the report actions.",
+    "Not restricted yet (follow-up): booking_emails read, rent_payment_audit / booking_payment_audit / expense_audit reads, receipts and listing-photos storage policies, account_invites, public.users.",
+    "Payment rows use the same action on their parent entity (recording a rent payment needs leases.create). This is why the Bookkeeper template cannot record rent or booking payments; adjust the template if wanted.",
+    "Non-owner admins can change roles only through admin_set_member_role; removing members and creating invites remain owner-only (existing policies).",
+    "account_invites.role is still the legacy owner|member enum; custom roles are assigned after the invite is accepted.",
+    "Settings tables (booking_settings, property_booking_settings), rent_payments and booking_payments are not audited yet; add audit triggers in 6B-2 with the settings hub.",
+    "audit_log has no INSERT/UPDATE/DELETE policy at the owner's instruction (the usual 'all four policies' rule is met by revoked privileges plus the immutability trigger). To purge old audit rows by hand: drop trigger audit_log_no_change on public.audit_log; delete ...; recreate the trigger.",
+    "The platform admin gets no business-data access (restrictive policies never widen); they can read roles, audit log, members and set roles in any account.",
+    "role_permissions.account_id is an addition to the brief (needed for account-scoped RLS/audit); optional on insert."
+  ],
+  "backend_notes": [
+    "Reading roles/permissions: select from account_roles / role_permissions with the user client (members can read their account).",
+    "Creating a role: insert into account_roles (account_id, name, description) with the user client (needs admin.update). Setting permissions: upsert role_permissions (role_id, entity, can_*) with the user client; account_id is optional.",
+    "Assign a member's role: rpc('admin_set_member_role', { p_account_id, p_user_id, p_role_id }). List: rpc('admin_list_members', { p_account_id }).",
+    "requireAdmin(): rpc('my_permissions', { p_account_id }) returns the caller's rows (check the 'admin' row's can_read/can_update etc.; empty = not a member) and rpc('am_platform_admin') returns a boolean. Both use the user-JWT client only (never the service-role client, which has no JWT and would return empty/false).",
+    "Audit viewer: select from audit_log (user client) filtered by account_id, entity, actor_user_id, changed_at; order by changed_at desc."
+  ],
+  "followup_my_permissions": "Added public.my_permissions(uuid) and public.am_platform_admin() to the same unapplied migration. pgTAP file and debug copy now plan 146 (assertions 137-146: anon cannot execute, authenticated can, no user-id param, non-member 0 rows, Owner all true, Viewer read-only matrix, non-admin false, platform admin true, platform admin non-member 0 rows, no JWT 0 rows). types updated. NOT EXECUTED (no shell available): run the migration and tests.",
+  "warnings": [
+    "Unrun SQL: highest-risk spots if something fails on first run are the DO-loop dynamic policy creation, the deferred composite FK, and test 114 (set constraints all immediate after an account cascade delete).",
+    "src/types/supabase.ts is hand-updated (account_roles, role_permissions, audit_log, accounts_memberships.role_id, admin_entity enum + Constants, admin_list_members, admin_set_member_role). private.* functions are not in the types file."
+  ]
+}
