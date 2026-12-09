@@ -1,5 +1,6 @@
 import { listMyAccounts, setActiveAccount } from "@/actions/accounts";
 import { AppNav } from "@/components/nav/app-nav";
+import { Toaster } from "@/components/ui/sonner";
 
 export default async function PagesLayout({ children }: { children: React.ReactNode }) {
   // Do not call ensureAccount here: it would create an account for a brand-new invitee before they accept.
@@ -18,6 +19,7 @@ export default async function PagesLayout({ children }: { children: React.ReactN
       <main id="main-content" tabIndex={-1} className="md:pl-60">
         <div className="mx-auto max-w-7xl px-4 py-6 outline-none md:px-8 md:py-8">{children}</div>
       </main>
+      <Toaster />
     </div>
   );
 }

@@ -87,14 +87,14 @@ async function rangeTotals(
   | { ok: true; data: { incomeCents: number; expenseCents: number; netCents: number } }
   | { ok: false; error: string }
 > {
-  const { data: pnl, error } = await supabase
-    .rpc("report_property_pnl", { p_from: from, p_to: to })
-    .eq("account_id", accountId);
+  const [pnlResult, categoryResult] = await Promise.all([
+    supabase.rpc("report_property_pnl", { p_from: from, p_to: to }).eq("account_id", accountId),
+    supabase.rpc("report_expense_categories", { p_from: from, p_to: to }).eq("account_id", accountId),
+  ]);
+  const { data: pnl, error } = pnlResult;
   if (error) return { ok: false, error: friendlyError("rangeTotals", error) };
 
-  const { data: categories, error: categoryError } = await supabase
-    .rpc("report_expense_categories", { p_from: from, p_to: to })
-    .eq("account_id", accountId);
+  const { data: categories, error: categoryError } = categoryResult;
   if (categoryError) return { ok: false, error: friendlyError("rangeTotals", categoryError) };
 
   let incomeCents = 0;
@@ -124,25 +124,30 @@ export async function getPropertyPnl(
     const resolved = resolvePeriod(period, todayUtc());
     const supabase = await createSupabaseServerClient();
 
-    const { data: property, error: propertyError } = await supabase
-      .from("properties")
-      .select("id, name")
-      .eq("id", propertyId)
-      .eq("account_id", current.data.id)
-      .maybeSingle();
+    const [propertyResult, pnlResult, categoryResult] = await Promise.all([
+      supabase
+        .from("properties")
+        .select("id, name")
+        .eq("id", propertyId)
+        .eq("account_id", current.data.id)
+        .maybeSingle(),
+      supabase
+        .rpc("report_property_pnl", { p_from: resolved.from, p_to: resolved.to })
+        .eq("account_id", current.data.id)
+        .eq("property_id", propertyId),
+      supabase
+        .rpc("report_expense_categories", { p_from: resolved.from, p_to: resolved.to })
+        .eq("account_id", current.data.id)
+        .eq("property_id", propertyId),
+    ]);
+    const { data: property, error: propertyError } = propertyResult;
     if (propertyError) return { ok: false, error: friendlyError("getPropertyPnl", propertyError) };
     if (!property) return { ok: false, error: PROPERTY_NOT_FOUND };
 
-    const { data: pnlRows, error: pnlError } = await supabase
-      .rpc("report_property_pnl", { p_from: resolved.from, p_to: resolved.to })
-      .eq("account_id", current.data.id)
-      .eq("property_id", propertyId);
+    const { data: pnlRows, error: pnlError } = pnlResult;
     if (pnlError) return { ok: false, error: friendlyError("getPropertyPnl", pnlError) };
 
-    const { data: categoryRows, error: categoryError } = await supabase
-      .rpc("report_expense_categories", { p_from: resolved.from, p_to: resolved.to })
-      .eq("account_id", current.data.id)
-      .eq("property_id", propertyId);
+    const { data: categoryRows, error: categoryError } = categoryResult;
     if (categoryError) return { ok: false, error: friendlyError("getPropertyPnl", categoryError) };
 
     const categories = await categoryAmounts(supabase, categoryRows);
@@ -177,22 +182,24 @@ export async function getPortfolioReport(period?: string): Promise<ActionResult<
     const resolved = resolvePeriod(period, todayUtc());
     const supabase = await createSupabaseServerClient();
 
-    const { data: pnlRows, error: pnlError } = await supabase
-      .rpc("report_property_pnl", { p_from: resolved.from, p_to: resolved.to })
-      .eq("account_id", current.data.id);
+    const [pnlResult, categoryResult, propertiesResult] = await Promise.all([
+      supabase
+        .rpc("report_property_pnl", { p_from: resolved.from, p_to: resolved.to })
+        .eq("account_id", current.data.id),
+      supabase
+        .rpc("report_expense_categories", { p_from: resolved.from, p_to: resolved.to })
+        .eq("account_id", current.data.id),
+      supabase.from("properties").select("id, name, status").eq("account_id", current.data.id),
+    ]);
+    const { data: pnlRows, error: pnlError } = pnlResult;
     if (pnlError) return { ok: false, error: friendlyError("getPortfolioReport", pnlError) };
 
-    const { data: categoryRows, error: categoryError } = await supabase
-      .rpc("report_expense_categories", { p_from: resolved.from, p_to: resolved.to })
-      .eq("account_id", current.data.id);
+    const { data: categoryRows, error: categoryError } = categoryResult;
     if (categoryError) {
       return { ok: false, error: friendlyError("getPortfolioReport", categoryError) };
     }
 
-    const { data: properties, error: propertiesError } = await supabase
-      .from("properties")
-      .select("id, name, status")
-      .eq("account_id", current.data.id);
+    const { data: properties, error: propertiesError } = propertiesResult;
     if (propertiesError) {
       return { ok: false, error: friendlyError("getPortfolioReport", propertiesError) };
     }
@@ -223,9 +230,11 @@ export async function getPortfolioReport(period?: string): Promise<ActionResult<
       0,
     );
 
-    const wide = await categoryAmounts(supabase, wideRows);
+    const [wide, all] = await Promise.all([
+      categoryAmounts(supabase, wideRows),
+      categoryAmounts(supabase, categoryRows),
+    ]);
     if (!wide.ok) return wide;
-    const all = await categoryAmounts(supabase, categoryRows);
     if (!all.ok) return all;
 
     let rentIncomeCents = 0;
@@ -276,9 +285,11 @@ export async function getIncomeExpenseSummary(): Promise<ActionResult<IncomeExpe
     const year = today.slice(0, 4);
     const supabase = await createSupabaseServerClient();
 
-    const thisMonth = await rangeTotals(supabase, current.data.id, month.from, month.to);
+    const [thisMonth, yearToDate] = await Promise.all([
+      rangeTotals(supabase, current.data.id, month.from, month.to),
+      rangeTotals(supabase, current.data.id, `${year}-01-01`, today),
+    ]);
     if (!thisMonth.ok) return thisMonth;
-    const yearToDate = await rangeTotals(supabase, current.data.id, `${year}-01-01`, today);
     if (!yearToDate.ok) return yearToDate;
 
     return {

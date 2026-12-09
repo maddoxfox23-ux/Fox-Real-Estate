@@ -16,8 +16,14 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react";
-import { AccountSwitcher, type SwitcherAccount } from "@/components/nav/account-switcher";
+import dynamic from "next/dynamic";
+import type { SwitcherAccount } from "@/components/nav/account-switcher";
 import { cn } from "@/lib/utils";
+
+// Only loaded when the user has 2+ accounts (the switcher renders nothing otherwise).
+const AccountSwitcher = dynamic(() =>
+  import("@/components/nav/account-switcher").then((m) => m.AccountSwitcher),
+);
 
 const LINKS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -109,7 +115,9 @@ export function AppNav({ accounts = [], switchAccountAction }: AppNavProps) {
         </nav>
         <div className="flex items-center justify-between gap-2 border-t p-3">
           {switchAccountAction ? (
-            <AccountSwitcher accounts={accounts} action={switchAccountAction} />
+            accounts.length > 1 ? (
+              <AccountSwitcher accounts={accounts} action={switchAccountAction} />
+            ) : null
           ) : (
             <span />
           )}
@@ -158,7 +166,9 @@ export function AppNav({ accounts = [], switchAccountAction }: AppNavProps) {
               </nav>
               {switchAccountAction ? (
                 <div className="mt-3 border-t pt-3">
-                  <AccountSwitcher accounts={accounts} action={switchAccountAction} />
+                  {accounts.length > 1 ? (
+                    <AccountSwitcher accounts={accounts} action={switchAccountAction} />
+                  ) : null}
                 </div>
               ) : null}
             </>

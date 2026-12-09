@@ -91,16 +91,17 @@ async function hydrateExpenses(
 ): Promise<ActionResult<ExpenseListItem[]>> {
   if (rows.length === 0) return { ok: true, data: [] };
 
-  const { data: properties, error: propertyError } = await supabase
-    .from("properties")
-    .select("id, name")
-    .eq("account_id", accountId);
+  const [propertiesResult, categoriesResult] = await Promise.all([
+    supabase.from("properties").select("id, name").eq("account_id", accountId),
+    supabase
+      .from("expense_categories")
+      .select("id, name")
+      .or(`account_id.is.null,account_id.eq.${accountId}`),
+  ]);
+  const { data: properties, error: propertyError } = propertiesResult;
   if (propertyError) return { ok: false, error: friendlyError("hydrate", propertyError) };
 
-  const { data: categories, error: categoryError } = await supabase
-    .from("expense_categories")
-    .select("id, name")
-    .or(`account_id.is.null,account_id.eq.${accountId}`);
+  const { data: categories, error: categoryError } = categoriesResult;
   if (categoryError) return { ok: false, error: friendlyError("hydrate", categoryError) };
 
   const propertyById = new Map(properties.map((p) => [p.id, p]));

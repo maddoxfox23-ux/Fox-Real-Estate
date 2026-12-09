@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { formatCents, formatDate } from "@/lib/format";
-import { computeQuote, nightsBetween } from "@/lib/validations/checkout";
+import { computeQuote, nightsBetween } from "@/lib/validations/checkout-helpers";
 import type { UnavailableRange } from "@/lib/validations/listing";
 
 type StayBookingFormProps = {

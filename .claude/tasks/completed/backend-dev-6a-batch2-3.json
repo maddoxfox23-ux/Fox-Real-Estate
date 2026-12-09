@@ -1,0 +1,80 @@
+{
+  "agent": "backend-dev",
+  "task_id": "6a-batch2-3",
+  "status": "DONE",
+  "summary": "F1, F2, F10-F13 and the backend half of F4a applied with identical outputs; not type-checked (no shell).",
+  "findings": {
+    "F1": {
+      "files": ["actions/accounts.ts"],
+      "change": "listMyAccounts computes activeId in memory (cookie id if valid uuid and a membership, else memberships[0]); no resolveActiveMembership re-query.",
+      "revert": "git revert / restore the resolveActiveMembership call in listMyAccounts (logic now lives in lib/supabase/current-account.ts, not exported)."
+    },
+    "F2": {
+      "files": ["lib/supabase/current-account.ts (new)", "actions/accounts.ts"],
+      "change": "New non-'use server' module exports getCurrentAccountUncached, getCurrentAccountCached = cache(uncached), ACTIVE_ACCOUNT_COOKIE, type CurrentAccount. actions/accounts.ts getCurrentAccount() now returns getCurrentAccountCached(); renameAccount uses getCurrentAccountUncached(). resolveActiveMembership moved to the new module.",
+      "revert": "git revert; delete lib/supabase/current-account.ts and restore the old body of getCurrentAccount/resolveActiveMembership in actions/accounts.ts."
+    },
+    "F10": {
+      "files": ["actions/bookings.ts"],
+      "change": "getBookingSummary: properties, booking_month_stats, upcoming bookings, booking_balances in one Promise.all; errors checked in the original order (properties, stats, upcoming, extra names, balances). Dependent 'extra' properties lookup stays sequential.",
+      "revert": "git revert actions/bookings.ts (or per function)."
+    },
+    "F11": {
+      "files": ["actions/reports.ts"],
+      "change": "rangeTotals runs pnl + categories rpc via Promise.all; getIncomeExpenseSummary runs both rangeTotals via Promise.all; same error checks order (thisMonth then yearToDate).",
+      "revert": "git revert actions/reports.ts."
+    },
+    "F12": {
+      "files": ["actions/reports.ts", "actions/leases.ts"],
+      "change": "getPropertyPnl: property check + pnl + categories in parallel, then checks in original order (property error, not found, pnl, categories). getPortfolioReport: pnl, categories, properties parallel; categoryAmounts(wide) and categoryAmounts(all) parallel (wide checked first). getRentSummary: properties, covering leases, lease_balances parallel. NOT changed: app/(pages)/reports/page.tsx (frontend-owned, listProperties then getPropertyPnl).",
+      "revert": "git revert actions/reports.ts / actions/leases.ts."
+    },
+    "F13": {
+      "files": ["actions/bookings.ts", "actions/leases.ts", "actions/expenses.ts"],
+      "change": "listBookings, getBooking, getPropertyCalendar (bookings+balances+stats after property check), listLeases, getLease, hydrateLeases, hydrateExpenses use Promise.all; not-found early returns and error order preserved.",
+      "revert": "git revert the per-file changes."
+    },
+    "F4a": {
+      "files": [
+        "lib/validations/expense-constants.ts (new)",
+        "lib/validations/checkout-helpers.ts (new)",
+        "lib/validations/expense.ts",
+        "lib/validations/checkout.ts"
+      ],
+      "change": "Definitions moved to the new zod-free modules; expense.ts and checkout.ts re-export them so all existing imports still work.",
+      "revert": "Move the definitions back into expense.ts / checkout.ts and delete the two new files (only valid if frontend imports are reverted first)."
+    }
+  },
+  "new_module_exports_for_frontend": {
+    "@/lib/validations/expense-constants": ["PORTFOLIO_WIDE", "PORTFOLIO_WIDE_LABEL"],
+    "@/lib/validations/checkout-helpers": [
+      "nightsBetween",
+      "computeQuote",
+      "type Quote",
+      "type BookingConfirmationStatus",
+      "type BookingConfirmation"
+    ],
+    "frontend_todo": [
+      "components/expenses/expense-filters.tsx:15 -> import { PORTFOLIO_WIDE, PORTFOLIO_WIDE_LABEL } from \"@/lib/validations/expense-constants\"",
+      "components/stays/booking-form.tsx:10 -> import { computeQuote, nightsBetween } from \"@/lib/validations/checkout-helpers\""
+    ]
+  },
+  "artifacts": [
+    "actions/accounts.ts",
+    "actions/bookings.ts",
+    "actions/leases.ts",
+    "actions/expenses.ts",
+    "actions/reports.ts",
+    "lib/supabase/current-account.ts",
+    "lib/validations/expense-constants.ts",
+    "lib/validations/checkout-helpers.ts",
+    "lib/validations/expense.ts",
+    "lib/validations/checkout.ts"
+  ],
+  "warnings": [
+    "tsc/lint/build not run (no shell); please run npx tsc --noEmit.",
+    "Promise.all over Supabase query builders (thenables) relies on PromiseLike support; types should infer per-result.",
+    "With parallel fetches, a later query may run even if an earlier one errors (result ignored); only the first error in original order is logged/returned.",
+    "expense.ts re-exports PORTFOLIO_WIDE_LABEL via a local import + 'export { }'; if lint flags it, switch to export ... from."
+  ]
+}

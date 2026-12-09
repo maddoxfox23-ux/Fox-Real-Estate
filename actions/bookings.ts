@@ -175,12 +175,14 @@ export async function listBookings(view?: BookingView): Promise<ActionResult<Boo
     } else {
       query = query.eq("status", "cancelled").order("check_in", { ascending: false });
     }
-    const { data: bookings, error } = await query;
+    const [bookingsResult, balancesResult] = await Promise.all([
+      query,
+      supabase.rpc("booking_balances").eq("account_id", current.data.id),
+    ]);
+    const { data: bookings, error } = bookingsResult;
     if (error) return { ok: false, error: friendlyError("listBookings", error) };
 
-    const { data: balances, error: balanceError } = await supabase
-      .rpc("booking_balances")
-      .eq("account_id", current.data.id);
+    const { data: balances, error: balanceError } = balancesResult;
     if (balanceError) return { ok: false, error: friendlyError("listBookings", balanceError) };
 
     return await hydrateBookings(supabase, current.data.id, bookings, balances);
@@ -200,19 +202,20 @@ export async function getBooking(id: string): Promise<ActionResult<BookingListIt
     if (!current.ok) return current;
 
     const supabase = await createSupabaseServerClient();
-    const { data: booking, error } = await supabase
-      .from("bookings")
-      .select()
-      .eq("id", id)
-      .eq("account_id", current.data.id)
-      .maybeSingle();
+    const [bookingResult, balancesResult] = await Promise.all([
+      supabase
+        .from("bookings")
+        .select()
+        .eq("id", id)
+        .eq("account_id", current.data.id)
+        .maybeSingle(),
+      supabase.rpc("booking_balances").eq("account_id", current.data.id).eq("booking_id", id),
+    ]);
+    const { data: booking, error } = bookingResult;
     if (error) return { ok: false, error: friendlyError("getBooking", error) };
     if (!booking) return { ok: false, error: NOT_FOUND };
 
-    const { data: balances, error: balanceError } = await supabase
-      .rpc("booking_balances")
-      .eq("account_id", current.data.id)
-      .eq("booking_id", id);
+    const { data: balances, error: balanceError } = balancesResult;
     if (balanceError) return { ok: false, error: friendlyError("getBooking", balanceError) };
 
     const hydrated = await hydrateBookings(supabase, current.data.id, [booking], balances);
@@ -418,15 +421,24 @@ export async function getPropertyCalendar(
       return { ok: false, error: NO_CALENDAR_MESSAGE };
     }
 
-    const { data: bookingRows, error: bookingsError } = await supabase
-      .from("bookings")
-      .select()
-      .eq("account_id", current.data.id)
-      .eq("property_id", propertyId)
-      .in("status", ["confirmed", "pending_payment"])
-      .lt("check_in", nextMonthStart)
-      .gt("check_out", monthStart)
-      .order("check_in", { ascending: true });
+    const [bookingsResult, balancesResult, statsResult] = await Promise.all([
+      supabase
+        .from("bookings")
+        .select()
+        .eq("account_id", current.data.id)
+        .eq("property_id", propertyId)
+        .in("status", ["confirmed", "pending_payment"])
+        .lt("check_in", nextMonthStart)
+        .gt("check_out", monthStart)
+        .order("check_in", { ascending: true }),
+      supabase
+        .rpc("booking_balances")
+        .eq("account_id", current.data.id)
+        .eq("property_id", propertyId),
+      supabase.rpc("booking_month_stats", { p_month: monthStart }).eq("property_id", propertyId),
+    ]);
+
+    const { data: bookingRows, error: bookingsError } = bookingsResult;
     if (bookingsError) {
       return { ok: false, error: friendlyError("getPropertyCalendar", bookingsError) };
     }
@@ -438,17 +450,12 @@ export async function getPropertyCalendar(
         (b.hold_expires_at !== null && Date.parse(b.hold_expires_at) > nowMs),
     );
 
-    const { data: balances, error: balanceError } = await supabase
-      .rpc("booking_balances")
-      .eq("account_id", current.data.id)
-      .eq("property_id", propertyId);
+    const { data: balances, error: balanceError } = balancesResult;
     if (balanceError) {
       return { ok: false, error: friendlyError("getPropertyCalendar", balanceError) };
     }
 
-    const { data: statRows, error: statsError } = await supabase
-      .rpc("booking_month_stats", { p_month: monthStart })
-      .eq("property_id", propertyId);
+    const { data: statRows, error: statsError } = statsResult;
     if (statsError) return { ok: false, error: friendlyError("getPropertyCalendar", statsError) };
 
     const hydrated = await hydrateBookings(supabase, current.data.id, visibleRows, balances);
@@ -520,20 +527,34 @@ export async function getBookingSummary(): Promise<ActionResult<BookingSummary>>
     const horizon = addDaysUtc(today, 7);
     const supabase = await createSupabaseServerClient();
 
-    const { data: properties, error: propertiesError } = await supabase
-      .from("properties")
-      .select("id, name")
-      .eq("account_id", current.data.id)
-      .eq("property_type", "short_term_rental")
-      .neq("status", "sold");
+    const [propertiesResult, statsResult, upcomingResult, balancesResult] = await Promise.all([
+      supabase
+        .from("properties")
+        .select("id, name")
+        .eq("account_id", current.data.id)
+        .eq("property_type", "short_term_rental")
+        .neq("status", "sold"),
+      supabase
+        .rpc("booking_month_stats", { p_month: `${month}-01` })
+        .eq("account_id", current.data.id),
+      supabase
+        .from("bookings")
+        .select()
+        .eq("account_id", current.data.id)
+        .eq("status", "confirmed")
+        .gte("check_in", today)
+        .lte("check_in", horizon)
+        .order("check_in", { ascending: true }),
+      supabase.rpc("booking_balances").eq("account_id", current.data.id),
+    ]);
+
+    const { data: properties, error: propertiesError } = propertiesResult;
     if (propertiesError) {
       return { ok: false, error: friendlyError("getBookingSummary", propertiesError) };
     }
     const propertyById = new Map(properties.map((p) => [p.id, p]));
 
-    const { data: statRows, error: statsError } = await supabase
-      .rpc("booking_month_stats", { p_month: `${month}-01` })
-      .eq("account_id", current.data.id);
+    const { data: statRows, error: statsError } = statsResult;
     if (statsError) return { ok: false, error: friendlyError("getBookingSummary", statsError) };
 
     let nightsBooked = 0;
@@ -546,14 +567,7 @@ export async function getBookingSummary(): Promise<ActionResult<BookingSummary>>
     const { year, monthIndex } = parseMonth(month);
     const availableNights = properties.length * daysInMonth(year, monthIndex);
 
-    const { data: upcoming, error: upcomingError } = await supabase
-      .from("bookings")
-      .select()
-      .eq("account_id", current.data.id)
-      .eq("status", "confirmed")
-      .gte("check_in", today)
-      .lte("check_in", horizon)
-      .order("check_in", { ascending: true });
+    const { data: upcoming, error: upcomingError } = upcomingResult;
     if (upcomingError) {
       return { ok: false, error: friendlyError("getBookingSummary", upcomingError) };
     }
@@ -585,9 +599,7 @@ export async function getBookingSummary(): Promise<ActionResult<BookingSummary>>
       nights: nightsBetween(b.check_in, b.check_out) ?? 0,
     }));
 
-    const { data: balances, error: balanceError } = await supabase
-      .rpc("booking_balances")
-      .eq("account_id", current.data.id);
+    const { data: balances, error: balanceError } = balancesResult;
     if (balanceError) return { ok: false, error: friendlyError("getBookingSummary", balanceError) };
 
     let outstandingCents = 0;

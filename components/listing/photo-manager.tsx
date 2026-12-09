@@ -184,6 +184,8 @@ export function PhotoManager({ propertyId, photos, upload, remove, update, reord
                 <img
                   src={photo.url}
                   alt={photo.altText ?? `Listing ${label}`}
+                  loading="lazy"
+                  decoding="async"
                   className="aspect-[4/3] w-full rounded-md object-cover sm:w-32"
                 />
                 <div className="grid min-w-0 gap-2">

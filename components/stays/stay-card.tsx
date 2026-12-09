@@ -30,6 +30,7 @@ export function StayCard({ stay }: { stay: StaySummary }) {
               src={stay.coverPhotoUrl}
               alt={stay.coverPhotoAlt ?? `Photo of ${stay.title}`}
               loading="lazy"
+              decoding="async"
               className="absolute inset-0 size-full object-cover"
             />
           ) : (

@@ -1,0 +1,28 @@
+{
+  "agent": "database-dev",
+  "task_id": "6a-batch1",
+  "status": "DONE",
+  "summary": "Additive, idempotent migration with three composite indexes (bookings, rent_payments, expenses) from audit finding F15.",
+  "artifacts": [
+    "supabase/migrations/20261216000001_phase6a_perf.sql"
+  ],
+  "indexes": [
+    "public.bookings_account_status_checkin_idx on public.bookings (account_id, status, check_in)",
+    "public.rent_payments_lease_paid_on_idx on public.rent_payments (lease_id, paid_on)",
+    "public.expenses_property_date_idx on public.expenses (property_id, expense_date)"
+  ],
+  "revert": [
+    "drop index if exists public.bookings_account_status_checkin_idx;",
+    "drop index if exists public.rent_payments_lease_paid_on_idx;",
+    "drop index if exists public.expenses_property_date_idx;"
+  ],
+  "not_created": [
+    "bookings_public_active_idx (optional fourth): skipped. due_email_candidates and claim_due_emails filter source='public' and anonymized_at is null but do not filter on check_out, so a partial index keyed on check_out would not be used for the scan; anonymize_old_guest_data runs rarely on a small table."
+  ],
+  "behavior_change": false,
+  "types_regenerated": false,
+  "warnings": [
+    "Migrations 5a and 5b were not readable (file names unknown, no directory listing available). bookings.source and anonymized_at were confirmed via src/types/supabase.ts and the 5c migration. The audit cites bookings_pending_hold_idx as the only 5b bookings index, so no equivalent is expected; if one of the three new index names already exists under another name, it is only a harmless duplicate.",
+    "Tests 00-07 were not grepped for pg_indexes or index counts (no grep or directory listing available to this agent); run: findstr /s /i \"pg_indexes pg_index indexes_are has_index\" supabase\\tests\\*.sql"
+  ]
+}

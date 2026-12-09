@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { PORTFOLIO_WIDE, PORTFOLIO_WIDE_LABEL } from "@/lib/validations/expense";
+import { PORTFOLIO_WIDE, PORTFOLIO_WIDE_LABEL } from "@/lib/validations/expense-constants";
 
 type Option = { id: string; name: string };
 

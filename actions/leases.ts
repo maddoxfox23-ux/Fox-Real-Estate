@@ -88,18 +88,18 @@ async function hydrateLeases(
   const propertyIds = [...new Set(leases.map((l) => l.property_id))];
   const tenantIds = [...new Set(leases.map((l) => l.primary_tenant_id))];
 
-  const { data: properties, error: propertiesError } = await supabase
-    .from("properties")
-    .select("id, name")
-    .eq("account_id", accountId)
-    .in("id", propertyIds);
+  const [propertiesResult, tenantsResult] = await Promise.all([
+    supabase.from("properties").select("id, name").eq("account_id", accountId).in("id", propertyIds),
+    supabase
+      .from("tenants")
+      .select("id, full_name")
+      .eq("account_id", accountId)
+      .in("id", tenantIds),
+  ]);
+  const { data: properties, error: propertiesError } = propertiesResult;
   if (propertiesError) return { ok: false, error: friendlyError("hydrateLeases", propertiesError) };
 
-  const { data: tenants, error: tenantsError } = await supabase
-    .from("tenants")
-    .select("id, full_name")
-    .eq("account_id", accountId)
-    .in("id", tenantIds);
+  const { data: tenants, error: tenantsError } = tenantsResult;
   if (tenantsError) return { ok: false, error: friendlyError("hydrateLeases", tenantsError) };
 
   const propertyById = new Map(properties.map((p) => [p.id, p]));
@@ -135,16 +135,18 @@ export async function listLeases(): Promise<ActionResult<LeaseListItem[]>> {
     if (!current.ok) return current;
 
     const supabase = await createSupabaseServerClient();
-    const { data: leases, error } = await supabase
-      .from("leases")
-      .select()
-      .eq("account_id", current.data.id)
-      .order("start_date", { ascending: false });
+    const [leasesResult, balancesResult] = await Promise.all([
+      supabase
+        .from("leases")
+        .select()
+        .eq("account_id", current.data.id)
+        .order("start_date", { ascending: false }),
+      supabase.rpc("lease_balances", { p_as_of: todayUtc() }).eq("account_id", current.data.id),
+    ]);
+    const { data: leases, error } = leasesResult;
     if (error) return { ok: false, error: friendlyError("listLeases", error) };
 
-    const { data: balances, error: balanceError } = await supabase
-      .rpc("lease_balances", { p_as_of: todayUtc() })
-      .eq("account_id", current.data.id);
+    const { data: balances, error: balanceError } = balancesResult;
     if (balanceError) return { ok: false, error: friendlyError("listLeases", balanceError) };
 
     const hydrated = await hydrateLeases(supabase, current.data.id, leases, balances);
@@ -173,19 +175,23 @@ export async function getLease(id: string): Promise<ActionResult<LeaseListItem>>
     if (!current.ok) return current;
 
     const supabase = await createSupabaseServerClient();
-    const { data: lease, error } = await supabase
-      .from("leases")
-      .select()
-      .eq("id", id)
-      .eq("account_id", current.data.id)
-      .maybeSingle();
+    const [leaseResult, balancesResult] = await Promise.all([
+      supabase
+        .from("leases")
+        .select()
+        .eq("id", id)
+        .eq("account_id", current.data.id)
+        .maybeSingle(),
+      supabase
+        .rpc("lease_balances", { p_as_of: todayUtc() })
+        .eq("account_id", current.data.id)
+        .eq("lease_id", id),
+    ]);
+    const { data: lease, error } = leaseResult;
     if (error) return { ok: false, error: friendlyError("getLease", error) };
     if (!lease) return { ok: false, error: NOT_FOUND };
 
-    const { data: balances, error: balanceError } = await supabase
-      .rpc("lease_balances", { p_as_of: todayUtc() })
-      .eq("account_id", current.data.id)
-      .eq("lease_id", id);
+    const { data: balances, error: balanceError } = balancesResult;
     if (balanceError) return { ok: false, error: friendlyError("getLease", balanceError) };
 
     const hydrated = await hydrateLeases(supabase, current.data.id, [lease], balances);
@@ -393,27 +399,30 @@ export async function getRentSummary(): Promise<ActionResult<RentSummary>> {
     const asOf = todayUtc();
     const supabase = await createSupabaseServerClient();
 
-    const { data: properties, error: propertiesError } = await supabase
-      .from("properties")
-      .select("id")
-      .eq("account_id", current.data.id)
-      .eq("property_type", "long_term_rental")
-      .neq("status", "sold");
+    const [propertiesResult, covering, balancesResult] = await Promise.all([
+      supabase
+        .from("properties")
+        .select("id")
+        .eq("account_id", current.data.id)
+        .eq("property_type", "long_term_rental")
+        .neq("status", "sold"),
+      listActiveCoveringLeases(supabase, current.data.id, asOf),
+      supabase.rpc("lease_balances", { p_as_of: asOf }).eq("account_id", current.data.id),
+    ]);
+
+    const { data: properties, error: propertiesError } = propertiesResult;
     if (propertiesError) {
       return { ok: false, error: friendlyError("getRentSummary", propertiesError) };
     }
     const longTermIds = new Set(properties.map((p) => p.id));
 
-    const covering = await listActiveCoveringLeases(supabase, current.data.id, asOf);
     if (covering.error) return { ok: false, error: friendlyError("getRentSummary", covering.error) };
 
     const rollLeases = covering.data.filter((l) => longTermIds.has(l.property_id));
     const occupied = new Set(rollLeases.map((l) => l.property_id));
     const monthlyRentRollCents = rollLeases.reduce((sum, l) => sum + l.monthly_rent_cents, 0);
 
-    const { data: balances, error: balanceError } = await supabase
-      .rpc("lease_balances", { p_as_of: asOf })
-      .eq("account_id", current.data.id);
+    const { data: balances, error: balanceError } = balancesResult;
     if (balanceError) return { ok: false, error: friendlyError("getRentSummary", balanceError) };
 
     let overdueCount = 0;

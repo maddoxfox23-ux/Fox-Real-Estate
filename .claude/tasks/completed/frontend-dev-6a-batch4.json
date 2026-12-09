@@ -1,0 +1,58 @@
+{
+  "agent": "frontend-dev",
+  "task_id": "6a-batch4",
+  "status": "PARTIAL",
+  "summary": "F3, F5, F7b, F8, F14, F16 applied with identical markup; F4a frontend imports skipped because the new zod-free modules did not exist yet.",
+  "changes": [
+    {
+      "id": "F3",
+      "files": ["components/nav/app-nav.tsx"],
+      "what": "AccountSwitcher loaded with next/dynamic (SSR on); rendered only when accounts.length > 1. Wrapper elements (the <span /> fallback and the mobile 'mt-3 border-t pt-3' div) kept exactly as before so layout is unchanged. SwitcherAccount is now a type-only import.",
+      "revert": "git revert / restore the static import `import { AccountSwitcher, type SwitcherAccount } from '@/components/nav/account-switcher'` and the unguarded render sites."
+    },
+    {
+      "id": "F5",
+      "files": ["app/layout.tsx"],
+      "what": "Added preload: false to Geist_Mono.",
+      "revert": "remove that one option."
+    },
+    {
+      "id": "F7b",
+      "files": ["components/ui/sonner.tsx"],
+      "what": "Removed next-themes import and useTheme; theme is now the literal \"system\". Package NOT uninstalled.",
+      "revert": "restore the import and `const { theme = 'system' } = useTheme()` with theme={theme as ToasterProps['theme']}."
+    },
+    {
+      "id": "F8",
+      "files": ["app/layout.tsx", "app/(pages)/layout.tsx"],
+      "what": "Moved <Toaster /> from root layout to the end of the root div in app/(pages)/layout.tsx. Verified by reading: components/stays/booking-form.tsx, availability-calendar.tsx, stay-card.tsx, form-kit.tsx and the slug page use no toast; the only toast in the nav is account-switcher (inside (pages)). I have no grep or directory listing, so I relied on the auditor's grep for the rest of app/(public), app/page.tsx and sign-in/sign-up.",
+      "revert": "put the import and <Toaster /> back in app/layout.tsx and remove them from app/(pages)/layout.tsx."
+    },
+    {
+      "id": "F14",
+      "files": ["app/(public)/stays/[slug]/page.tsx", "components/stays/stay-card.tsx", "components/listing/photo-manager.tsx"],
+      "what": "getStay and getStayUnavailableDates run via Promise.all (notFound check still happens after, same conditions; today/end computed before). Cover img gets fetchPriority=\"high\" decoding=\"async\" (still eager). Thumbnails and stay-card img get decoding=\"async\". Photo-manager list img gets loading=\"lazy\" decoding=\"async\". No width/height added (boxes already reserve space via aspect classes, per finding).",
+      "revert": "git revert; restore the two sequential awaits and remove the added attributes."
+    },
+    {
+      "id": "F16",
+      "files": ["components/ui/label.tsx"],
+      "what": "Removed the \"use client\" directive (pure <label>). table.tsx not touched.",
+      "revert": "re-add \"use client\" as line 1."
+    }
+  ],
+  "skipped": [
+    {
+      "id": "F4a (frontend part)",
+      "reason": "lib/validations/expense-constants.ts and lib/validations/checkout-helpers.ts did not exist when I checked, and backend-dev-6a-batch2-3.json was not present either, so I defined nothing. Still to do once they exist: components/expenses/expense-filters.tsx line 15 -> import { PORTFOLIO_WIDE, PORTFOLIO_WIDE_LABEL } from '@/lib/validations/expense-constants'; components/stays/booking-form.tsx line 10 -> import { computeQuote, nightsBetween } from '@/lib/validations/checkout-helpers' (keep createCheckout import from actions). Confirm the export names first."
+    }
+  ],
+  "followup_notes": [
+    "F4a is now done: components/expenses/expense-filters.tsx imports PORTFOLIO_WIDE and PORTFOLIO_WIDE_LABEL from '@/lib/validations/expense-constants'; components/stays/booking-form.tsx imports computeQuote and nightsBetween from '@/lib/validations/checkout-helpers' (createCheckout import unchanged). Import-line edits only; exports verified by reading both modules. tsc not run."
+  ],
+  "warnings": [
+    "No shell: tsc, lint and build not run. Please run npx tsc --noEmit.",
+    "F3: dynamic() component type is used in ComponentProps<typeof AccountSwitcher>['action']; should type-check, verify with tsc.",
+    "Not touched: F9, F4b, F7a, proposed_not_done items."
+  ]
+}

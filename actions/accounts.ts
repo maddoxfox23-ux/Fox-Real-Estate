@@ -4,6 +4,11 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { z } from "zod";
+import {
+  ACTIVE_ACCOUNT_COOKIE,
+  getCurrentAccountCached,
+  getCurrentAccountUncached,
+} from "@/lib/supabase/current-account";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   accountNameSchema,
@@ -20,37 +25,6 @@ function friendlyError(context: string, error: { code?: string; message?: string
   return "Something went wrong. Please try again.";
 }
 
-const ACTIVE_ACCOUNT_COOKIE = "active_account_id";
-
-type SupabaseClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
-type DbError = { code?: string; message?: string };
-
-async function resolveActiveMembership(
-  supabase: SupabaseClient,
-  userId: string,
-): Promise<{ membership: { account_id: string; role: Role } | null; error: DbError | null }> {
-  const cookieValue = (await cookies()).get(ACTIVE_ACCOUNT_COOKIE)?.value;
-  if (cookieValue && z.uuid().safeParse(cookieValue).success) {
-    const { data, error } = await supabase
-      .from("accounts_memberships")
-      .select("account_id, role")
-      .eq("user_id", userId)
-      .eq("account_id", cookieValue)
-      .maybeSingle();
-    if (error) return { membership: null, error };
-    if (data) return { membership: data, error: null };
-  }
-  const { data, error } = await supabase
-    .from("accounts_memberships")
-    .select("account_id, role")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: true })
-    .order("id", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (error) return { membership: null, error };
-  return { membership: data, error: null };
-}
 
 async function writeActiveAccountCookie(accountId: string): Promise<void> {
   (await cookies()).set(ACTIVE_ACCOUNT_COOKIE, accountId, {
@@ -79,11 +53,14 @@ export async function listMyAccounts(): Promise<
     if (error) return { ok: false, error: friendlyError("listMyAccounts", error) };
     if (memberships.length === 0) return { ok: true, data: [] };
 
-    const resolved = await resolveActiveMembership(supabase, userId);
-    if (resolved.error) {
-      return { ok: false, error: friendlyError("listMyAccounts", resolved.error) };
-    }
-    const activeId = resolved.membership?.account_id;
+    // Active account from the rows already fetched: cookie id if it is a membership, else the first
+    // (memberships are ordered by created_at, id).
+    const cookieValue = (await cookies()).get(ACTIVE_ACCOUNT_COOKIE)?.value;
+    const cookieMatch =
+      cookieValue && z.uuid().safeParse(cookieValue).success
+        ? memberships.find((m) => m.account_id === cookieValue)
+        : undefined;
+    const activeId = (cookieMatch ?? memberships[0]).account_id;
 
     const { data: accounts, error: accountsError } = await supabase
       .from("accounts")
@@ -170,33 +147,7 @@ export async function ensureAccount(): Promise<ActionResult<{ accountId: string 
 export async function getCurrentAccount(): Promise<
   ActionResult<{ id: string; name: string; role: Role }>
 > {
-  const { userId } = await auth();
-  if (!userId) return { ok: false, error: "Not signed in" };
-
-  try {
-    const supabase = await createSupabaseServerClient();
-    const resolved = await resolveActiveMembership(supabase, userId);
-    if (resolved.error) {
-      return { ok: false, error: friendlyError("getCurrentAccount", resolved.error) };
-    }
-    const membership = resolved.membership;
-    if (!membership) return { ok: false, error: "No account found" };
-
-    const { data: account, error: accountError } = await supabase
-      .from("accounts")
-      .select("id, name")
-      .eq("id", membership.account_id)
-      .maybeSingle();
-    if (accountError) {
-      return { ok: false, error: friendlyError("getCurrentAccount", accountError) };
-    }
-    if (!account) return { ok: false, error: "No account found" };
-
-    return { ok: true, data: { id: account.id, name: account.name, role: membership.role } };
-  } catch (error) {
-    console.error("[actions/accounts:getCurrentAccount]", error);
-    return { ok: false, error: "Something went wrong. Please try again." };
-  }
+  return getCurrentAccountCached();
 }
 
 export async function renameAccount(input: {
@@ -215,7 +166,7 @@ export async function renameAccount(input: {
   }
 
   try {
-    const current = await getCurrentAccount();
+    const current = await getCurrentAccountUncached();
     if (!current.ok) return current;
 
     const supabase = await createSupabaseServerClient();

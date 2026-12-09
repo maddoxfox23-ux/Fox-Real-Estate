@@ -24,14 +24,13 @@ function formatTime(value: string): string {
 
 export default async function StayPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const result = await getStay(slug);
-  if (!result.ok || result.data === null) notFound();
-  const stay = result.data;
-
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
   const end = new Date(Date.UTC(now.getUTCFullYear() + 1, now.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
-  const datesResult = await getStayUnavailableDates(slug, today, end);
+  // Independent calls (dates need only the slug): run together.
+  const [result, datesResult] = await Promise.all([getStay(slug), getStayUnavailableDates(slug, today, end)]);
+  if (!result.ok || result.data === null) notFound();
+  const stay = result.data;
 
   const [cover, ...rest] = stay.photos;
 
@@ -52,7 +51,7 @@ export default async function StayPage({ params }: { params: Promise<{ slug: str
           <>
             {/* eslint-disable @next/next/no-img-element */}
             <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-muted sm:aspect-[16/9]">
-              <img src={cover.url} alt={cover.altText ?? stay.title} className="absolute inset-0 size-full object-cover" />
+              <img src={cover.url} alt={cover.altText ?? stay.title} className="absolute inset-0 size-full object-cover" fetchPriority="high" decoding="async" />
             </div>
             {rest.length > 0 ? (
               <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
@@ -62,6 +61,7 @@ export default async function StayPage({ params }: { params: Promise<{ slug: str
                       src={photo.url}
                       alt={photo.altText ?? `${stay.title}, photo ${i + 2}`}
                       loading="lazy"
+                      decoding="async"
                       className="absolute inset-0 size-full object-cover"
                     />
                   </li>

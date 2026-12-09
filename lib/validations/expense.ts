@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PORTFOLIO_WIDE, PORTFOLIO_WIDE_LABEL } from "@/lib/validations/expense-constants";
 import type { Tables } from "@/src/types/supabase";
 import {
   isValidIsoDate,
@@ -12,9 +13,8 @@ import {
 export type Expense = Tables<"expenses">;
 export type ExpenseCategory = Tables<"expense_categories">;
 
-/** Sentinel used by selects/filters for "portfolio-wide / general". */
-export const PORTFOLIO_WIDE = "portfolio";
-export const PORTFOLIO_WIDE_LABEL = "Portfolio-wide (general)";
+// Constants live in a zod-free module (client components import them directly).
+export { PORTFOLIO_WIDE, PORTFOLIO_WIDE_LABEL };
 
 const propertyIdSchema = z
   .union([z.string(), z.null()])
