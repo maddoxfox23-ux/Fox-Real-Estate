@@ -1,4 +1,4 @@
-﻿# Real Estate Platform
+# Real Estate Platform
 
 ## Overview
 <!-- Keep this file short and curated. Rationale for non-obvious rules goes in HTML comments like this one; they are stripped before reaching Claude. -->
@@ -7,7 +7,7 @@ Portfolio management platform for a property owner plus a few partners/clients w
 Constraints:
 - Multi-user: every row belongs to an account; users only ever see their own account's data.
 - The user is not technical. Explain outcomes in plain language, run commands for them, and ask before installs or anything hard to undo.
-- Current phase spec: `.claude/tasks/phase-1.md`.
+- Current phase spec: `.claude/tasks/phase-6.md`.
 
 ## Tech stack & guardrails
 Next.js 15 (App Router), TypeScript, Supabase (Postgres + RLS), Clerk (auth), Stripe (later phases), shadcn/ui, Tailwind, Zod, react-hook-form, Zustand.
@@ -22,7 +22,7 @@ Do not:
 ## Commands
 <!-- Project is not scaffolded yet; these are the standard commands and become valid once it is. -->
 ```powershell
-npm run dev                  # start the app locally
+npm run dev                  # start the app locally (on this PC use npm.cmd; PowerShell blocks npm.ps1)
 npx tsc --noEmit             # type-check (run before calling work done)
 npm run lint                 # lint
 supabase db reset            # rebuild local DB from migrations + seed
@@ -35,9 +35,9 @@ Run a single database test file: `supabase test db supabase/tests/<name>.sql`
 | Path | Contents | Owner |
 |---|---|---|
 | `supabase/migrations/`, `supabase/seed.sql`, `supabase/tests/` | Schema, RLS, seed, pgTAP tests | `database-dev` |
-| `src/types/supabase.ts` | Generated DB types (never hand-edit) | `database-dev` |
-| `app/api/`, `actions/`, `middleware.ts`, `lib/supabase/server.ts`, `lib/stripe/`, `lib/validations/` | Server layer, Zod schemas | `backend-dev` |
-| `app/(pages)/`, `app/(public)/`, `components/`, `styles/`, `lib/hooks/`, `lib/stores/`, `lib/utils/` | UI | `frontend-dev` |
+| `src/types/supabase.ts` | DB types (hand-updated by database-dev for now; regenerate when the local CLI is available) | `database-dev` |
+| `app/api/`, `actions/`, `middleware.ts`, `lib/supabase/`, `lib/stripe/`, `lib/email/`, `lib/auth/`, `lib/validations/` | Server layer, Zod schemas | `backend-dev` |
+| `app/(pages)/`, `app/(public)/`, `app/(admin)/`, `components/`, `styles/`, `lib/hooks/`, `lib/stores/`, `lib/utils/` | UI | `frontend-dev` |
 | `.claude/tasks/` | `phase-N.md` specs, `active/` task files, `completed/` reports + `api-contract.md` | `senior-manager` |
 
 Data flow: Postgres (RLS) â†’ Server Components / Server Actions â†’ UI. New files go under the owning agent's paths above.
