@@ -1,0 +1,8 @@
+﻿{
+  "tag": "phase6-baseline",
+  "recorded": "2026-12-08",
+  "tsc": { "errors": 0, "seconds": 11 },
+  "lint": { "errors": 0, "warnings": 0, "seconds": 26 },
+  "build": { "exit": 0, "seconds": 51, "routeTable": ".claude/tasks/completed/build-route-table-baseline.txt", "sharedFirstLoadJsKb": 197 },
+  "notes": "Measured on the owner's PC. Runtime TTFB per route and pgTAP re-runs are recorded separately after the audit."
+}

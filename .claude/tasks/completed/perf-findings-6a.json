@@ -1,0 +1,474 @@
+{
+  "meta": {
+    "track": "6A",
+    "author": "perf-auditor (read-only audit)",
+    "date": "2026-12-08",
+    "method": "Static read of app/, components/, lib/, actions/, supabase/migrations/*.sql, package.json, next.config.ts, tsconfig.json, .gitignore, plus read-only inspection of the existing .next build output (chunk sizes, client-reference manifests). No build, install, edit, .env access or git command was run (git is not on PATH in this shell, so 'tracked vs untracked' status is unverified).",
+    "baseline": "shared First Load JS 197 kB; public /stays* 192 kB; signed-in list routes 283 kB; form/edit routes 402-426 kB.",
+    "key_discovery": "The single biggest weight is the full zod v4 library (chunk 8e21dc8df3effb00.js, 431,860 B raw, about 95 kB gzip). It includes every language locale (Spanish, German, etc. found in the chunk) plus JSON-schema code. It is loaded on 20 of 30 routes, including routes that do not need it: /expenses (list, 402 kB) and the PUBLIC /stays/[slug] page (313 kB).",
+    "estimate_caveat": "All kB figures are gzip estimates computed from existing .next chunks (gzip level 'optimal'); Next's route table uses its own compression so +/- 10 percent. Latency numbers are reasoned estimates, not measurements: unverified until measured on the owner's PC / deployed host."
+  },
+  "findings": [
+    {
+      "id": "F4a",
+      "area": "bundle / client imports (zod pulled into non-form routes)",
+      "impact": "HIGH. About -95 kB gzip on /expenses (402 -> about 300 kB) and about -95 kB on the public /stays/[slug] (313 -> about 218 kB). Verified: zod chunk is in the client-reference manifest of /expenses and /stays/[slug], and 402-283=119 kB on /expenses is almost entirely this chunk (95 kB) + small chunks.",
+      "files": [
+        "components/expenses/expense-filters.tsx:15 (client file; imports PORTFOLIO_WIDE, PORTFOLIO_WIDE_LABEL from lib/validations/expense.ts, which imports zod at line 1)",
+        "components/stays/booking-form.tsx:10 (client file; imports computeQuote, nightsBetween from lib/validations/checkout.ts:1 which imports zod; booking-form itself does not use zod or zodResolver)",
+        "lib/validations/expense.ts:16-17 (constants), lib/validations/checkout.ts:49-78 (pure functions nightsBetween/computeQuote, no zod needed)"
+      ],
+      "problem": "Client files import tiny constants/pure functions from modules that also define zod schemas, so the bundler ships all of zod to routes that never validate with it.",
+      "fix": "Step 1 (backend-dev, owns lib/validations): move the pure pieces into new zod-free modules and re-export them from the original files so every existing server import keeps working. (a) create lib/validations/expense-constants.ts containing PORTFOLIO_WIDE and PORTFOLIO_WIDE_LABEL (and optionally RECEIPT_ACCEPT/checkReceiptFile); in expense.ts replace the definitions with `export { PORTFOLIO_WIDE, PORTFOLIO_WIDE_LABEL } from './expense-constants'` plus a local import for use inside expense.ts line 25/80. (b) create lib/validations/quote.ts containing nightsBetween (checkout.ts version) and computeQuote and the Quote type, byte-for-byte; in checkout.ts replace them with `export { nightsBetween, computeQuote, type Quote } from './quote'`. Step 2 (frontend-dev): change the two client imports to the new modules (expense-filters.tsx:15 -> '@/lib/validations/expense-constants'; stays/booking-form.tsx:10 -> '@/lib/validations/quote'). Function bodies and strings are unchanged, so output is identical.",
+      "risk": "none",
+      "owner": "backend-dev (new modules + re-exports) then frontend-dev (2 import lines)",
+      "revert": "git revert the commit (re-exports mean nothing else depends on the new files).",
+      "verify": "npx tsc --noEmit; npm run lint; npm run build and confirm /expenses and /stays/[slug] First Load JS drop and that 8e21dc8df3effb00-style zod chunk is absent from their page_client-reference-manifest.js; snapshot diff of /expenses and a /stays/<slug> page (quote line items) identical."
+    },
+    {
+      "id": "F4b",
+      "area": "bundle / zod import style (experiment)",
+      "impact": "MED-HIGH but UNVERIFIED. Could cut up to roughly 40-60 kB gzip on every form route (402-426 -> about 350-380 kB) if the bundler can then drop the unused locales. Evidence: the chunk contains all locales and toJSONSchema/fromJSONSchema code, which means `import { z } from 'zod'` (namespace re-export of locales) is not being tree-shaken by Turbopack.",
+      "files": [
+        "lib/validations/*.ts (13 files, each line 1: import { z } from \"zod\"): account, booking-cancellation, booking-payment, booking-settings, booking, checkout, expense, lease, listing, money, payment, property, tenant",
+        "next.config.ts (alternative: experimental.optimizePackageImports)"
+      ],
+      "problem": "Client-side zodResolver needs the schemas, but the library ships with every locale pack bundled.",
+      "fix": "Run this as a measured experiment, one candidate at a time, keep only if the build number drops: (1) change `import { z } from \"zod\"` to `import * as z from \"zod\"` in the 13 files (a documented zod 4 form; types such as z.infer/z.input keep working; no runtime behaviour change). (2) If (1) does nothing, try adding `experimental: { optimizePackageImports: [\"zod\"] }` next to the existing serverActions block in next.config.ts. Do NOT switch to zod/mini or hand-written validation: that changes error messages/behaviour (see proposed_not_done).",
+      "risk": "low (mechanical import-style change; reversible)",
+      "owner": "backend-dev (lib/validations, next.config.ts is in the 6A lock list)",
+      "revert": "git revert; or restore the import line / remove the experimental key.",
+      "verify": "Build before/after, compare First Load JS of /tenants/new, /expenses/new etc. and the size of the zod chunk; run the form routes in the browser: submit empty form and see the same field error messages; pgTAP not affected."
+    },
+    {
+      "id": "F1",
+      "area": "data fetching / server latency (every signed-in full page load)",
+      "impact": "MED. Cuts listMyAccounts from up to 4 sequential Supabase round trips to 2 on every full page load of a signed-in page (layout). Estimated -80 to -200 ms TTFB per full load (UNVERIFIED; whether the layout blocks the page render is also unverified but likely).",
+      "files": [
+        "actions/accounts.ts:72-95 (memberships query, then resolveActiveMembership at :82 which re-queries accounts_memberships once or twice, then accounts query)",
+        "actions/accounts.ts:28-53 (resolveActiveMembership)",
+        "app/(pages)/layout.tsx:6"
+      ],
+      "problem": "listMyAccounts already loads ALL of the user's memberships ordered by created_at, id (lines 73-78), then calls resolveActiveMembership which queries accounts_memberships again (cookie lookup, then possibly a 'first membership' lookup). The answer is already in memory.",
+      "fix": "In listMyAccounts, after the memberships query succeeds and is non-empty, compute the active id in memory: read the cookie with (await cookies()).get('active_account_id')?.value; if it passes z.uuid() and appears in memberships use that account_id, otherwise use memberships[0].account_id (memberships is already ordered created_at asc, id asc, the same order the old fallback used). Remove the resolveActiveMembership call from listMyAccounts only (it remains used by getCurrentAccount). Returned data shape and values are identical.",
+      "risk": "low (identical result; membership rows cannot differ within one request)",
+      "owner": "backend-dev",
+      "revert": "git revert of the single commit.",
+      "verify": "tsc/lint; manual: single-account user, two-account user with cookie set, cookie pointing to a non-member account (falls back to first); output of listMyAccounts identical (isActive flags) before/after; switcher still switches."
+    },
+    {
+      "id": "F2",
+      "area": "data fetching / repeated work within one request",
+      "impact": "MED-HIGH. getCurrentAccount runs once per action call: the dashboard fires 6 actions in parallel (each does auth(), a membership query and an accounts query = 12 account queries plus 6 client creations), account page and detail pages 2-4 more. Caching per request removes about 10 of the 12 queries on the dashboard and 1 to 3 round trips from every page. Estimated -50 to -150 ms on dashboard TTFB (UNVERIFIED). Also reduces Supabase load.",
+      "files": [
+        "actions/accounts.ts:170-200 (getCurrentAccount: membership then accounts, two sequential queries, no React cache)",
+        "called ~60 times across actions/*.ts (see grep 'getCurrentAccount()'), pages: app/(pages)/dashboard/page.tsx:37-45, account/page.tsx:35, bookings/[id]/page.tsx:29-32, leases/[id]/page.tsx:22-25, expenses/[id]/edit/page.tsx:15-19, leases/[id]/edit/page.tsx:17-21, bookings/[id]/edit/page.tsx:16-19, expenses/categories/page.tsx:15-17"
+      ],
+      "problem": "Every action re-resolves the same account for the same request.",
+      "fix": "Create lib/supabase/current-account.ts (NOT a 'use server' file; a 'use server' file may only export plain async functions, so React cache() cannot be exported from actions/accounts.ts) exporting `export const getCurrentAccountCached = cache(async () => { ...existing body of getCurrentAccount... })` using React's cache. In actions/accounts.ts keep `export async function getCurrentAccount() { return getCurrentAccountCached(); }` so the public signature and all call sites are unchanged. IMPORTANT exceptions to keep correct: renameAccount (accounts.ts:218) must call an uncached internal variant (export the raw function too) so the post-rename re-render within the same server-action request does not show the old name; setActiveAccount needs no change (it does not call getCurrentAccount and the cache is empty when the re-render reads the new cookie). Optional extra: inside the body, fetch the account row with the membership using one embedded select only if the owner lifts the 'no embeds' convention (see proposed_not_done).",
+      "risk": "low (needs step-checker to confirm rename and account-switch flows return fresh data)",
+      "owner": "backend-dev",
+      "revert": "git revert; no data or schema involved.",
+      "verify": "tsc/lint; rename the account from /account and confirm the page title updates immediately; switch accounts and confirm data changes; accept an invite then load dashboard; count queries on dashboard (Supabase logs) before/after."
+    },
+    {
+      "id": "F3",
+      "area": "bundle / sidebar (every signed-in route)",
+      "impact": "MED-HIGH. Signed-in routes carry about 71 kB gzip more than public routes (283 vs 192 kB). The AccountSwitcher dropdown pulls base-ui Menu plus floating-ui (chunks 971ad4e38950abb3 about 19 kB and d6e6792686650714 about 17 kB gzip, plus parts of a2ffaf44fcc09bab). Loading it only when the user has 2+ portfolios could save about 20-35 kB on the common single-portfolio case (range UNVERIFIED; the exact split between Clerk UserButton and base-ui menu is not determinable from the build output).",
+      "files": [
+        "components/nav/app-nav.tsx:19 (static import of AccountSwitcher), :111-115 and :159-163 (render sites)",
+        "components/nav/account-switcher.tsx:35 (returns null when accounts.length <= 1), :7-15 (dropdown-menu imports)",
+        "components/ui/dropdown-menu.tsx (imported only by account-switcher.tsx)"
+      ],
+      "problem": "AccountSwitcher renders nothing for users with one portfolio, but its whole dropdown dependency tree is bundled and shipped to everyone.",
+      "fix": "In app-nav.tsx replace the static import with `const AccountSwitcher = dynamic(() => import('@/components/nav/account-switcher').then(m => m.AccountSwitcher))` (next/dynamic, SSR stays on so markup is in the first HTML) and render it only when `accounts.length > 1` (guard at :111-115 and :159-163; keep the existing switchAccountAction check). Keep `export type SwitcherAccount` as a type import (erased). Markup for single-account users is unchanged (nothing rendered, as before); for multi-account users it is the same component rendered by SSR.",
+      "risk": "low (multi-account users get one extra small chunk request after hydration; markup identical)",
+      "owner": "frontend-dev",
+      "revert": "git revert of the single commit.",
+      "verify": "build: dashboard First Load JS drops and the menu/floating chunks are absent from /dashboard manifest; manual with a user that has 2 portfolios: switcher visible, opens, switches; with 1 portfolio: sidebar footer looks identical (empty span / UserButton only)."
+    },
+    {
+      "id": "F5",
+      "area": "fonts / first paint (every route)",
+      "impact": "LOW-MED. Removes one render-blocking-ish font preload (about 15-25 kB woff2, UNVERIFIED size) from every page's head. CORRECTION to the earlier note: Geist_Mono is NOT unused; Tailwind v4 preflight styles <code> with --font-mono, which globals.css:11 maps to Geist Mono, and two <code> elements exist (components/account/invite-form.tsx:125, components/booking-settings/guest-settings-form.tsx:373). So the font must stay.",
+      "files": ["app/layout.tsx:12-15 (Geist_Mono config)", "app/globals.css:11"],
+      "problem": "A font used by two small <code> snippets on staff-only pages is preloaded on every page including the public /stays pages.",
+      "fix": "Add `preload: false` to the Geist_Mono({...}) options in app/layout.tsx. The @font-face still exists, so the font loads on demand when a <code> element is rendered. Visible result identical (at worst a brief font swap on those two staff snippets).",
+      "risk": "low",
+      "owner": "frontend-dev",
+      "revert": "remove the one option.",
+      "verify": "View source of /stays: only Geist Sans preload link remains; open /account (invite link <code>) and confirm it still renders in the monospace face."
+    },
+    {
+      "id": "F7a",
+      "area": "dependencies (confirmed unused)",
+      "impact": "LOW at runtime (none of these are imported, so no bundle change); cleaner install, smaller lockfile, faster npm ci. CORRECTION to the earlier list: several suspects are actually used (see unused_dependencies_confirmed).",
+      "files": ["package.json:17-22 (react-day-picker, date-fns, zustand)", "package-lock.json"],
+      "problem": "Three libraries are listed but never imported anywhere in app/, components/, lib/, actions/, middleware.ts or CSS (grep for imports/usages returned only package.json, package-lock.json and one historical task note).",
+      "fix": "Ask the owner, then run `npm uninstall zustand date-fns react-day-picker @supabase/ssr` (project rule: ask before installs/uninstalls). No source change needed.",
+      "risk": "none",
+      "owner": "backend-dev (package.json is in the 6A lock list); requires owner approval",
+      "revert": "git revert the package.json/package-lock.json commit and run npm ci.",
+      "verify": "npx tsc --noEmit; npm run lint; npm run build; first-load numbers unchanged."
+    },
+    {
+      "id": "F7b",
+      "area": "dependencies (next-themes only used by sonner wrapper)",
+      "impact": "LOW (about 1-2 kB gzip on every route; removes a package).",
+      "files": ["components/ui/sonner.tsx:3,8 (useTheme from next-themes)", "no ThemeProvider exists anywhere (grep), so useTheme always returns its default"],
+      "problem": "next-themes is imported only to call useTheme(), but no ThemeProvider is mounted, so theme is always the fallback 'system'.",
+      "fix": "In sonner.tsx delete the next-themes import and the useTheme line and pass theme=\"system\" (a literal). Then, with owner approval, `npm uninstall next-themes`.",
+      "risk": "low",
+      "owner": "frontend-dev (code) + backend-dev (package.json)",
+      "revert": "git revert; npm ci.",
+      "verify": "toast appears with the same colors in light and dark OS mode; build size not larger."
+    },
+    {
+      "id": "F7c",
+      "area": "dependencies (build-time-only package in runtime deps)",
+      "impact": "LOW. shadcn is only used via `@import \"shadcn/tailwind.css\"` (app/globals.css:3), a build-time CSS import; it drags a large CLI dependency tree into production installs.",
+      "files": ["package.json (dependencies: shadcn)", "app/globals.css:2-3 (tw-animate-css and shadcn/tailwind.css imports, both needed)"],
+      "problem": "Build-only tooling listed as a runtime dependency.",
+      "fix": "Move `shadcn` to devDependencies (like tailwindcss, which already lives there). Do not remove it: the CSS import is real.",
+      "risk": "needs-owner-decision (safe if the host installs devDependencies for the build, which Tailwind already requires; unverified for the owner's deploy target)",
+      "owner": "backend-dev",
+      "revert": "move it back.",
+      "verify": "npm ci && npm run build on a clean checkout."
+    },
+    {
+      "id": "F8",
+      "area": "bundle / public pages",
+      "impact": "LOW-MED. About -12 kB gzip on every public route (the sonner + lucide chunk 03a9c1123de8762d.js, about 40 kB raw, is in the shared set of all routes). No public page ever calls toast (grep: sonner is imported only by staff components).",
+      "files": ["app/layout.tsx:4,34 (<Toaster /> in the root layout)", "app/(pages)/layout.tsx (staff shell)"],
+      "problem": "The toast container is mounted for guests on /stays, /sign-in, / and the confirmation page.",
+      "fix": "Move `<Toaster />` from app/layout.tsx into app/(pages)/layout.tsx (inside the root div). Staff pages behave the same (toasts are position-fixed so DOM order does not change layout). Remove the import from the root layout.",
+      "risk": "low (confirm no toast is triggered on / or /sign-in; none found in grep)",
+      "owner": "frontend-dev",
+      "revert": "git revert.",
+      "verify": "build: /stays First Load JS drops; trigger a toast on a staff form (create tenant) and see it appear with the same styling; error.tsx under (pages) still fine."
+    },
+    {
+      "id": "F9",
+      "area": "bundle / auth provider scope",
+      "impact": "HIGH for the guest-facing /stays pages but UNVERIFIED size: ClerkProvider wraps the entire app, so public routes carry Clerk client code (at least the 15.6 kB chunk 1cdd8cd4c6b74d09.js plus part of d0c20b9b19983b1d.js; upper bound about 50 kB gzip). Public /stays is 192 kB versus signed-in 283 kB.",
+      "files": ["app/layout.tsx:3,28-37 (ClerkProvider at root)", "app/(public)/stays/**, app/page.tsx (use only server-side auth() or no Clerk at all)", "app/(public)/sign-in, sign-up (need <SignIn/>, <SignUp/>)", "components/nav/app-nav.tsx:6 (UserButton) is the only other client Clerk use"],
+      "problem": "Visitors browsing stays download and initialise Clerk although nothing on those pages uses it. Server-side auth() and clerkMiddleware (middleware.ts) do not need ClerkProvider.",
+      "fix": "Move ClerkProvider from the root layout into app/(pages)/layout.tsx and into the sign-in and sign-up pages (wrap the <SignIn/>/<SignUp/> element). Keep middleware.ts unchanged.",
+      "risk": "needs-owner-decision (auth flows are sensitive: sign-in redirect, sign-out from UserButton, signed-in visitor on /). Needs a full manual sign-in/sign-out pass; not applied without the step-checker running those.",
+      "owner": "frontend-dev",
+      "revert": "git revert.",
+      "verify": "build: /stays First Load JS; sign in, land on /dashboard, UserButton menu works, sign out returns to /; /stays loads signed-out and signed-in with no console errors; /invite/[token] (in (pages)) still works."
+    },
+    {
+      "id": "F10",
+      "area": "data fetching (dashboard)",
+      "impact": "MED. getBookingSummary runs 5 queries one after another. Running the four independent ones together cuts that action from about 5 to about 2 round trips; it is the longest chain on the dashboard so it sets dashboard TTFB. Estimated -100 to -250 ms (UNVERIFIED).",
+      "files": ["actions/bookings.ts:523-537 (properties, then booking_month_stats rpc), :549-556 (upcoming bookings), :566 (extra property names, depends on upcoming + properties), :588-591 (booking_balances rpc)"],
+      "problem": "Independent queries awaited sequentially.",
+      "fix": "After getCurrentAccount, start properties, booking_month_stats, upcoming bookings and booking_balances together with Promise.all, then check their errors in the same order as today (properties error first, stats, upcoming, balances) so the same friendlyError path and message result, then run the dependent 'extra' properties lookup. All data and output unchanged.",
+      "risk": "low",
+      "owner": "backend-dev",
+      "revert": "git revert.",
+      "verify": "tsc/lint; dashboard cards show identical numbers (compare snapshot); force an error (temporarily bad p_month) in a scratch branch is not needed; code review of error order."
+    },
+    {
+      "id": "F11",
+      "area": "data fetching (dashboard)",
+      "impact": "MED. getIncomeExpenseSummary does 4 sequential RPCs (2 per rangeTotals x 2 ranges), about 4 round trips, each scanning the account's payments/expenses.",
+      "files": ["actions/reports.ts:81-110 (rangeTotals: pnl rpc then categories rpc)", "actions/reports.ts:279-282 (thisMonth then yearToDate)"],
+      "problem": "Four independent calls awaited one by one.",
+      "fix": "Inside rangeTotals run the two rpc calls with Promise.all (keep the error checks in the original order). In getIncomeExpenseSummary run both rangeTotals with Promise.all and keep `if (!thisMonth.ok) return thisMonth; if (!yearToDate.ok) return yearToDate;`.",
+      "risk": "low",
+      "owner": "backend-dev",
+      "revert": "git revert.",
+      "verify": "tsc/lint; dashboard Income & Expenses card identical; reports routes unchanged."
+    },
+    {
+      "id": "F12",
+      "area": "data fetching (reports, leases dashboard)",
+      "impact": "MED on /reports (3 independent queries then 2 sequential category-name lookups) and on dashboard rent card (3 sequential).",
+      "files": [
+        "actions/reports.ts:180-198 (getPortfolioReport: pnl rpc, category rpc, properties select sequential)",
+        "actions/reports.ts:226-229 (categoryAmounts called twice in sequence with overlapping ids)",
+        "actions/reports.ts:127-146 (getPropertyPnl: property check, pnl rpc, category rpc sequential)",
+        "actions/leases.ts:396-417 (getRentSummary: properties, covering leases, lease_balances rpc sequential)",
+        "app/(pages)/reports/page.tsx (pnl tab: listProperties then getPropertyPnl sequential, independent except for the property check)"
+      ],
+      "problem": "Independent queries awaited in sequence.",
+      "fix": "Use Promise.all for the independent queries in each function, preserving the order in which errors are checked/returned. For getPropertyPnl keep the property-not-found result winning (check property first, after the parallel fetch). For categoryAmounts(wide) and categoryAmounts(all) run them with Promise.all. In getRentSummary start the three queries together.",
+      "risk": "low",
+      "owner": "backend-dev",
+      "revert": "git revert.",
+      "verify": "tsc/lint; /reports portfolio and per-property tabs identical, including 'Property not found' for a bad id; CSV export routes (app/api/reports/*) still return the same file."
+    },
+    {
+      "id": "F13",
+      "area": "data fetching (list/detail pages)",
+      "impact": "LOW-MED each (one round trip per page), added up across pages.",
+      "files": [
+        "actions/bookings.ts:164-184 (listBookings: bookings query then booking_balances rpc, independent)",
+        "actions/bookings.ts:203-216 (getBooking: booking then balances; could start together since the filters do not depend on the booking row)",
+        "actions/bookings.ts:407-452 (getPropertyCalendar: after the property check, bookings, booking_balances, booking_month_stats are independent)",
+        "actions/leases.ts:138-148 (listLeases: leases then lease_balances rpc, independent)",
+        "actions/leases.ts:176-189 (getLease: lease then lease_balances)",
+        "actions/leases.ts:91-103 (hydrateLeases: properties then tenants, independent)",
+        "actions/expenses.ts:94-104 (hydrateExpenses: properties then expense_categories, independent)"
+      ],
+      "problem": "Sequential awaits of independent queries.",
+      "fix": "Promise.all the independent pairs/triples, then check errors in the original order. Keep the 'not found' early returns exactly as is (for getBooking/getLease start the balances query together with the main row and still return NOT_FOUND if the row is missing).",
+      "risk": "low",
+      "owner": "backend-dev",
+      "revert": "git revert per function.",
+      "verify": "tsc/lint; open /bookings (3 tabs), /bookings/[id], property calendar, /leases, /leases/[id], /expenses: data identical; not-found ids still show the same message."
+    },
+    {
+      "id": "F14",
+      "area": "public /stays latency and images",
+      "impact": "MED for guests: -1 round trip on /stays/[slug] (about 50-150 ms, UNVERIFIED); LCP improvement for the cover photo; no layout shift because all images sit in aspect-ratio boxes with absolute inset-0.",
+      "files": [
+        "app/(public)/stays/[slug]/page.tsx:27 and :34 (getStay then getStayUnavailableDates, sequential; the second only needs the slug)",
+        "app/(public)/stays/[slug]/page.tsx:55 (cover <img>: no decoding or fetchpriority attribute)",
+        "app/(public)/stays/[slug]/page.tsx:61-66 (thumbnails already loading=lazy)",
+        "components/stays/stay-card.tsx:29-34 (loading=lazy present; no decoding)",
+        "components/listing/photo-manager.tsx:184-188 (staff list of photos: no loading/decoding)"
+      ],
+      "problem": "Two independent Supabase calls are chained; the above-the-fold cover image has no priority hint; below-the-fold images lack decoding=async.",
+      "fix": "(1) In the slug page start `const staysPromise = getStay(slug)` and `const datesPromise = getStayUnavailableDates(slug, today, end)` together with Promise.all before the notFound() check (when the stay does not exist the extra call is cheap and its result is ignored). (2) Add fetchPriority=\"high\" and decoding=\"async\" to the cover <img> at :55 (keep it eager, as now). (3) Add decoding=\"async\" to the thumbnails (:61), the stay-card image (:29) and loading=\"lazy\" decoding=\"async\" to the photo-manager list image (:184). No width/height is added because the boxes already reserve space via aspect-[...] classes; adding them is not needed and could alter object-cover sizing.",
+      "risk": "none",
+      "owner": "backend-dev (slug page data calls are in a page under app/(public); pages are frontend-dev's, so the frontend-dev makes the page edit and the backend action is unchanged)",
+      "revert": "git revert.",
+      "verify": "build; open /stays and /stays/<slug> before/after at mobile and desktop widths with a screenshot diff (should be pixel-identical); Lighthouse LCP; not-found slug still shows the 404."
+    },
+    {
+      "id": "F15",
+      "area": "database / indexes (additive only)",
+      "impact": "LOW today (single owner plus partners means small tables), insurance for growth. No measurable change expected at current volume (unverified).",
+      "files": [
+        "supabase/migrations/20261210000001_phase3_bookings.sql:45-46 (existing bookings indexes: account_id; property_id+check_in)",
+        "supabase/migrations/20261209000001_phase2_tenants_leases.sql:108-109, supabase/migrations/20261211000001_phase4_expenses_reports.sql:77-80",
+        "supabase/migrations/20261211000001_phase4_expenses_reports.sql:296-317 (report_property_pnl filters rent_payments by lease_id+paid_on and expenses by property_id+expense_date)"
+      ],
+      "problem": "List/summary queries filter bookings by account_id + status + check_in/check_out; the P&L report filters rent_payments by (lease_id, paid_on) and expenses by (property_id, expense_date), but only single-column or differently-ordered indexes exist. All RLS policies are already wrapped as (select private.user_account_ids()), so no RLS rewrite is needed.",
+      "fix": "New migration supabase/migrations/20261216000001_phase6a_perf.sql (next number after 20261215000001), additive and idempotent:\ncreate index if not exists bookings_account_status_checkin_idx on public.bookings (account_id, status, check_in);\ncreate index if not exists rent_payments_lease_paid_on_idx on public.rent_payments (lease_id, paid_on);\ncreate index if not exists expenses_property_date_idx on public.expenses (property_id, expense_date);\n-- optional, for the cron claim_due_emails scan (private.due_email_candidates filters source='public' and anonymized_at is null):\ncreate index if not exists bookings_public_active_idx on public.bookings (check_out) where source = 'public' and anonymized_at is null;\nNo index is needed for booking_emails (unique (booking_id, email_type) at 5c line 222 already leads with booking_id, plus account_idx and a partial retry index), booking_payments (booking_id, paid_on exists), leases (property_id, primary_tenant_id, account_id exist), property_photos (property_id, sort_order exists), bookings.hold_expires_at (partial bookings_pending_hold_idx exists), stripe/payment-intent uniques (exist).",
+      "risk": "none (create index if not exists; write overhead negligible at this size; the owner pastes the migration into the SQL Editor per the plan)",
+      "owner": "database-dev",
+      "revert": "drop index if exists public.bookings_account_status_checkin_idx; drop index if exists public.rent_payments_lease_paid_on_idx; drop index if exists public.expenses_property_date_idx; drop index if exists public.bookings_public_active_idx;",
+      "verify": "supabase db reset; supabase test db (pgTAP 00-07 still green, results unchanged); EXPLAIN on listBookings/report_property_pnl (optional). Types need no regeneration."
+    },
+    {
+      "id": "F16",
+      "area": "client boundaries / hygiene",
+      "impact": "LOW. components/ui/label.tsx and components/ui/table.tsx start with \"use client\" although neither uses hooks or events; components/ui/table.tsx is not imported anywhere (dead). Label is imported by client forms only today, so removing the directive from label.tsx changes nothing visible and lets server pages use it later.",
+      "files": ["components/ui/label.tsx:1", "components/ui/table.tsx:1 (file unused)", "components/reports/property-pnl-view.tsx:1 (whole P&L view is a client component only to call useRouter and use Select; see proposed_not_done)"],
+      "problem": "'use client' placed higher than needed; one dead component.",
+      "fix": "Remove the \"use client\" line from components/ui/label.tsx (pure <label>). Do not delete table.tsx without owner approval (listed under unused_files).",
+      "risk": "none",
+      "owner": "frontend-dev",
+      "revert": "restore the line.",
+      "verify": "tsc/lint/build; forms render identically."
+    },
+    {
+      "id": "F17",
+      "area": "hygiene / guardrails",
+      "impact": "LOW (no speed change); keeps the repo inside the stated rules.",
+      "files": [
+        "components/stays/booking-form.tsx:4 (a \"use client\"-tree file imports `createCheckout` from actions/public-checkout.ts; CLAUDE.md says never import actions/ into client files. It works because it is a server action, but it breaks the rule)",
+        ".gitignore (no entry for .claude/settings.local.json or CLAUDE.local.md; both are mentioned in CLAUDE.md as personal/local; unverified whether they exist or are tracked because git is unavailable here)",
+        "tsconfig.json:5 (allowJs true but there is no .js source; harmless)",
+        "next.config.ts (only experimental.serverActions.bodySizeLimit; no poweredByHeader:false)"
+      ],
+      "problem": "Rule violation and small config gaps.",
+      "fix": "(a) Pass createCheckout from the server page (app/(public)/stays/[slug]/page.tsx) to StayBookingForm as an `action` prop, as the staff forms already do. (b) Append `.claude/settings.local.json` and `CLAUDE.local.md` to .gitignore. (c) Optional: add `poweredByHeader: false` to next.config.ts (removes an X-Powered-By header; invisible to users). Leave allowJs alone.",
+      "risk": "none for (b),(c); low for (a)",
+      "owner": "frontend-dev for (a); backend-dev for next.config.ts/.gitignore",
+      "revert": "git revert.",
+      "verify": "tsc/lint; guest checkout test in Stripe test mode still redirects to Stripe."
+    }
+  ],
+  "proposed_not_done": [
+    {
+      "id": "N1",
+      "title": "Skip the Clerk currentUser() call + bootstrap_account RPC on every dashboard and account page load",
+      "why_not_done": "ensureAccount (actions/accounts.ts:142-168) makes a network call to Clerk's backend API on each dashboard and account page, then the RPC also upserts email/full_name into public.users every time (20261207000001_phase1_core.sql:153-157). Skipping it when a membership exists would stop profile syncing: a behaviour change. Likely the single biggest server-latency item on the dashboard (estimate 100-300 ms, UNVERIFIED), so worth an owner decision (for example sync the profile only at sign-up or via a Clerk webhook).",
+      "owner": "backend-dev + owner decision"
+    },
+    {
+      "id": "N2",
+      "title": "(pages)/layout.tsx blocks on listMyAccounts before anything renders",
+      "why_not_done": "Streaming the sidebar (Suspense or passing the promise to AppNav) changes when the switcher appears. Whether a layout's await delays the child page render is UNVERIFIED here; measure TTFB first.",
+      "owner": "frontend-dev"
+    },
+    {
+      "id": "N3",
+      "title": "SQL functions booking_balances, lease_balances, booking_month_stats, report_property_pnl, report_expense_categories cannot be inlined",
+      "why_not_done": "They are SQL functions with `set search_path = ''`, which stops Postgres from inlining them, so PostgREST filters like .eq('booking_id', id) are applied AFTER the function computed every visible row (e.g. getBooking, getLease, getPropertyCalendar compute balances for the whole account). Fixing means rewriting function definitions (dropping the SET clause or adding parameters), which changes security linting and is not purely additive. Negligible at current data size (UNVERIFIED). Needs database-dev + owner decision and pgTAP proof of identical rows.",
+      "owner": "database-dev"
+    },
+    {
+      "id": "N4",
+      "title": "RLS initplan rewrites",
+      "why_not_done": "Not needed: every policy in the migrations already uses (select private.user_account_ids()) / (select private.current_user_id()) / (select auth.jwt() ...). private.* helper functions already wrap auth.jwt() in a select. Nothing to rewrite.",
+      "owner": "database-dev (no action)"
+    },
+    {
+      "id": "N5",
+      "title": "Dashboard queries the properties table 4-5 times (getPortfolioSummary, listProperties, getRentSummary, getBookingSummary x2)",
+      "why_not_done": "Merging would change action return shapes and the api-contract; keep for a later refactor.",
+      "owner": "backend-dev"
+    },
+    {
+      "id": "N6",
+      "title": "Two Clerk UserButtons are mounted in AppNav (desktop sidebar line 116 and mobile header line 130), one always hidden by CSS",
+      "why_not_done": "Rendering it once changes DOM structure/focus order; needs a visual/a11y check.",
+      "owner": "frontend-dev"
+    },
+    {
+      "id": "N7",
+      "title": "Lazy-load Dialog/Select (base-ui) on form and detail routes with next/dynamic",
+      "why_not_done": "The Delete buttons and Selects are visible controls; loading them later makes buttons/dropdowns pop in (not identical). Only AccountSwitcher qualifies (F3) because it renders nothing for single-account users.",
+      "owner": "frontend-dev"
+    },
+    {
+      "id": "N8",
+      "title": "Reduce form-route weight by dropping client-side zod (zod/mini, hand-written validators, or server-only validation)",
+      "why_not_done": "Would change inline error messages/timing. Remaining form weight after F4a/F4b/F3 is react-hook-form + resolvers + base-ui Select (about 20-25 kB gzip), which is required.",
+      "owner": "needs-owner-decision"
+    },
+    {
+      "id": "N9",
+      "title": "Embedding the account row in the membership query (one query instead of two in getCurrentAccount)",
+      "why_not_done": "The code base deliberately avoids PostgREST embeds (comments in leases.ts/expenses.ts/bookings.ts). Reasonable to lift for this one query after F2.",
+      "owner": "backend-dev + owner decision"
+    },
+    {
+      "id": "N10",
+      "title": "Possible stale-image problem on /stays (correctness, not speed)",
+      "why_not_done": "The build table marks /stays as static (prerendered), but listStays signs photo URLs valid 3600 seconds (actions/public-stays.ts:17). If the page is served from the prerendered/ISR cache, cover images could 403 after an hour. UNVERIFIED (depends on revalidate behaviour at runtime). Needs an explicit `export const revalidate` or dynamic rendering decision, which is a behaviour decision.",
+      "owner": "backend-dev + owner decision"
+    },
+    {
+      "id": "N11",
+      "title": "components/reports/property-pnl-view.tsx is a client component only for useRouter and a Select; the tables could be server-rendered",
+      "why_not_done": "Needs markup restructuring (split into server table + client picker); gain is a few kB on /reports. Defer.",
+      "owner": "frontend-dev"
+    },
+    {
+      "id": "N12",
+      "title": "Delete stale files: components/ui/table.tsx, five default Next.js svgs in public/, 31 completed-phase files in .claude/tasks/active/",
+      "why_not_done": "6A rules forbid deleting without owner approval; none affect speed. Listed in unused_files.",
+      "owner": "frontend-dev / senior-manager"
+    }
+  ],
+  "unused_dependencies_confirmed": [
+    { "name": "zustand", "evidence": "no import in app/, components/, lib/, actions/, middleware.ts; lib/stores is empty (.gitkeep)" },
+    { "name": "date-fns", "evidence": "no import anywhere; dates are formatted in lib/format.ts" },
+    { "name": "@supabase/ssr", "evidence": "grep found no import in any .ts/.tsx/.mjs/.css file; lib/supabase/server.ts, admin.ts and public.ts use @supabase/supabase-js only" },
+    { "name": "react-day-picker", "evidence": "no import anywhere; calendars are hand-built (components/stays/availability-calendar.tsx, components/bookings/booking-calendar.tsx)" }
+  ],
+  "dependencies_checked_and_USED": [
+    "@hookform/resolvers (zodResolver in 10 forms: invite-form, booking-payment-form, booking-form, category-manager, expense-form, lease-form, payment-form, property-form, tenant-form, and others) - earlier suspicion was wrong",
+    "class-variance-authority (components/ui/button.tsx, badge.tsx)",
+    "clsx and tailwind-merge (lib/utils.ts)",
+    "@base-ui/react (components/ui/button, badge, input, dialog, dropdown-menu, select)",
+    "tw-animate-css (app/globals.css:2 @import) and shadcn (app/globals.css:3 @import shadcn/tailwind.css); shadcn could move to devDependencies (F7c)",
+    "next-themes (components/ui/sonner.tsx only; no provider; replaceable, F7b)",
+    "sonner, lucide-react (named imports only; no barrel/whole-library imports found), react-hook-form, zod, stripe (server only)"
+  ],
+  "unused_files": [
+    { "path": "components/ui/table.tsx", "note": "no importer found; also has an unnecessary 'use client'" },
+    { "path": "public/file.svg", "note": "default create-next-app asset, zero references" },
+    { "path": "public/globe.svg", "note": "zero references" },
+    { "path": "public/next.svg", "note": "zero references" },
+    { "path": "public/vercel.svg", "note": "zero references" },
+    { "path": "public/window.svg", "note": "zero references" },
+    { "path": "exports never imported by another file (types excluded): actions/accounts.ts renameAccount; lib/validations/booking.ts BOOKING_STATUS_LABELS; lib/validations/listing.ts LISTING_PHOTO_ACCEPT, LISTING_PHOTO_MAX_BYTES, LISTING_SLUG_MESSAGE; components/booking-settings/guest-settings-form.tsx describePolicy; lib/reports/csv.ts centsToDecimal, guardCell", "note": "UNVERIFIED whether each is used inside its own file; do not delete without checking. renameAccount may be intentionally kept for a future rename UI." },
+    { "path": "supabase/debug/*.debug.sql (6 files)", "note": "generated pgTAP debug copies, git-ignored via .gitignore line 'supabase/debug/'; keep as instructed" },
+    { "path": "tsconfig.tsbuildinfo, next-env.d.ts, .next/", "note": "build artifacts, already git-ignored; tracked status unverified (git unavailable)" },
+    { "path": ".claude/tasks/active/*.md (31 files)", "note": "finished phase 1-4 task and interface files; not app code" }
+  ],
+  "hygiene_scans": {
+    "console_log_leftovers": "None. grep for console.log/debug/info/warn in app/, components/, lib/, actions/, middleware.ts returned zero matches; all console usage is console.error in server catch blocks and email/Stripe error paths (intentional).",
+    "debug_or_scratch_files": "None in the app tree beyond supabase/debug (kept). No TODO/FIXME/HACK/debugger markers; the only eslint-disable comments are 4 deliberate @next/next/no-img-element (signed storage URLs).",
+    "nextconfig_tsconfig": "next.config.ts minimal and valid; serverActions.bodySizeLimit '6mb' is justified (5 MB receipts). No images config needed (plain <img> is used on purpose). tsconfig strict true, no issues. package.json build uses --turbopack (fine). middleware matcher is standard (F6 stays: no change).",
+    "react_strict_or_experimental_flags": "Only experimental.serverActions (build log shows it); nothing risky.",
+    "gitignore": "Covers node_modules, .next, .env*, supabase/debug, tsbuildinfo, next-env.d.ts, .vercel. Gap: .claude/settings.local.json and CLAUDE.local.md (F17). Note: '.env*' would also hide a future '.env.example'; the repo uses 'env.example' (no dot) which is fine."
+  },
+  "batches": [
+    {
+      "order": 1,
+      "name": "Database indexes (additive)",
+      "ids": ["F15"],
+      "owner": "database-dev",
+      "can_run_parallel_with": "batches 2-4 (different files)",
+      "gate": "supabase db reset; supabase test db shows pgTAP 00-07 green with unchanged results; owner pastes migration 20261216000001_phase6a_perf.sql into the SQL Editor; no types regeneration needed."
+    },
+    {
+      "order": 2,
+      "name": "Server data fetching (identical output)",
+      "ids": ["F1", "F2", "F10", "F11", "F12", "F13"],
+      "owner": "backend-dev",
+      "notes": "Apply F1 then F2 first, then the Promise.all changes one file per commit (reports.ts, bookings.ts, leases.ts, expenses.ts) so each is revertible. actions/accounts.ts is on the 6A lock list.",
+      "gate": "npx tsc --noEmit and npm run lint clean; npm run build; snapshot diff of /dashboard, /bookings (3 tabs), /bookings/[id], property calendar, /leases, /leases/[id], /expenses, /reports (both tabs), /account shows identical text and numbers; rename-account and switch-account flows verified fresh (F2 caveat); pgTAP unchanged."
+    },
+    {
+      "order": 3,
+      "name": "Remove zod from non-form routes",
+      "ids": ["F4a"],
+      "owner": "backend-dev (new zod-free modules + re-exports) then frontend-dev (2 import lines)",
+      "gate": "tsc/lint/build; /expenses and /stays/[slug] First Load JS drop by about 90-100 kB and their page_client-reference-manifest.js no longer lists the zod chunk; checkout quote and expense filter UI identical in snapshots."
+    },
+    {
+      "order": 4,
+      "name": "Frontend bundle trims (markup identical)",
+      "ids": ["F3", "F5", "F7b", "F8", "F14", "F16"],
+      "owner": "frontend-dev",
+      "notes": "One commit per finding. app/(pages)/layout.tsx, components/nav/app-nav.tsx are on the 6A lock list.",
+      "gate": "tsc/lint/build; screenshot diff (mobile 375 px and desktop) of /stays, /stays/<slug>, /dashboard, /leases, /account shows no pixel changes; toast shows on a staff form; account switcher works with 2 portfolios; build numbers recorded per finding."
+    },
+    {
+      "order": 5,
+      "name": "Zod import-style experiment",
+      "ids": ["F4b"],
+      "owner": "backend-dev",
+      "notes": "Measured, keep only if the build shows a real drop; otherwise revert.",
+      "gate": "build before/after table; form validation messages identical in a manual pass on tenant, expense, booking, lease, property, payment forms; tsc/lint."
+    },
+    {
+      "order": 6,
+      "name": "Dependency and config hygiene (needs owner approval for uninstalls)",
+      "ids": ["F7a", "F7c", "F7b", "F17"],
+      "owner": "backend-dev (package.json, next.config.ts, .gitignore) + frontend-dev (F17a)",
+      "gate": "owner approves uninstall of zustand, date-fns, react-day-picker (and next-themes after F7b); npm ci && npm run build on a clean checkout; tsc/lint; guest checkout in Stripe test mode."
+    },
+    {
+      "order": 7,
+      "name": "Owner-decision item (only after the owner says yes)",
+      "ids": ["F9"],
+      "owner": "frontend-dev, verified by step-checker with a full sign-in/sign-out pass",
+      "gate": "sign-in, sign-out, signed-in visit to /, /stays signed out and signed in, /invite/[token], UserButton menu; /stays First Load JS measured."
+    }
+  ],
+  "ranking_by_impact_vs_risk": [
+    "F4a (high impact, no risk)",
+    "F2 (med-high, low risk)",
+    "F3 (med-high, low risk)",
+    "F10 + F11 + F12 + F13 (med, low risk)",
+    "F9 (high for guests, owner decision)",
+    "F1 (med, low risk)",
+    "F4b (experiment, unverified)",
+    "F8 (low-med, low risk)",
+    "F14 (guest LCP, none risk)",
+    "F5, F7a, F7b, F7c, F15, F16, F17 (low impact, none-low risk)"
+  ],
+  "estimates": {
+    "first_load_js": {
+      "public_stays_list_and_signin": "192 kB -> about 180 kB with F8 (about -12 kB verified chunk size); more if F9 is approved (Clerk client removal, size UNVERIFIED, plausibly -15 to -50 kB).",
+      "public_stays_slug": "313 kB -> about 205-215 kB with F4a + F8 (verified about -95 kB zod, -12 kB toaster); lower with F9.",
+      "signed_in_list_routes_283": "283 kB -> about 245-265 kB with F3 (range UNVERIFIED) + minor trims; Clerk UserButton cannot be removed.",
+      "expenses_list_402": "402 kB -> about 285-300 kB with F4a + F3.",
+      "form_and_edit_routes_402_426": "about -20 to -35 kB from F3 and F7b; plus up to -40 to -60 kB if F4b works (UNVERIFIED). Realistic result: 360-390 kB without F4b, 300-350 kB with it. They stay well above list routes because zod + react-hook-form + base-ui Select are genuinely used there.",
+      "shared_197": "about -1 to -2 kB (next-themes) and about -12 kB for public routes only (F8); signed-in shared set is mostly React, Next and Clerk."
+    },
+    "latency": "Reasoned, not measured: dashboard TTFB -150 to -400 ms (F2 dedupes about 10 queries, F10/F11/F12 shorten the longest sequential chain from about 7 round trips to about 3-4, F1 saves 2 round trips in the layout); other list/detail pages -50 to -150 ms; /stays/[slug] -50 to -150 ms. The largest remaining item is the Clerk backend call in ensureAccount (N1). Numbers depend on Supabase region latency; measure TTFB per route after each batch."
+  }
+}

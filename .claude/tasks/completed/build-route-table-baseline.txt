@@ -1,0 +1,89 @@
+﻿
+> real-estate-platform@0.1.0 build
+> next build --turbopack
+
+   ▲ Next.js 15.5.29 (Turbopack)
+   - Environments: .env.local
+   - Experiments (use with caution):
+     · serverActions
+
+   Creating an optimized production build ...
+ ✓ Finished writing to disk in 465ms
+ ✓ Compiled successfully in 13.9s
+   Linting and checking validity of types ...
+   Collecting page data ...
+npm.cmd : <claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+At line:4 char:25
++ $t3 = Measure-Command { npm.cmd run build 2>&1 | Out-File "$env:TEMP\ ...
++                         ~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (<claude-code-hi...ns-official" />:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+   Generating static pages (0/19) ...
+   Generating static pages (4/19) 
+   Generating static pages (9/19) 
+   Generating static pages (14/19) 
+ ✓ Generating static pages (19/19)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                             Size  First Load JS
+┌ ƒ /                                    0 B         192 kB
+├ ○ /_not-found                          0 B         192 kB
+├ ƒ /account                         5.61 kB         419 kB
+├ ƒ /api/cron/expire-holds               0 B            0 B
+├ ƒ /api/cron/maintenance                0 B            0 B
+├ ƒ /api/cron/send-emails                0 B            0 B
+├ ƒ /api/expenses/[id]/receipt           0 B            0 B
+├ ƒ /api/reports/expenses                0 B            0 B
+├ ƒ /api/reports/pnl                     0 B            0 B
+├ ƒ /api/reports/portfolio               0 B            0 B
+├ ƒ /api/stripe/webhook                  0 B            0 B
+├ ƒ /bookings                            0 B         283 kB
+├ ƒ /bookings/[id]                   13.1 kB         426 kB
+├ ƒ /bookings/[id]/edit              11.7 kB         425 kB
+├ ƒ /bookings/new                    7.09 kB         420 kB
+├ ƒ /dashboard                           0 B         283 kB
+├ ƒ /expenses                        3.54 kB         402 kB
+├ ƒ /expenses/[id]/edit              11.8 kB         425 kB
+├ ƒ /expenses/categories             10.3 kB         411 kB
+├ ƒ /expenses/new                    6.67 kB         420 kB
+├ ƒ /invite/[token]                  1.87 kB         284 kB
+├ ƒ /leases                              0 B         283 kB
+├ ƒ /leases/[id]                     11.7 kB         425 kB
+├ ƒ /leases/[id]/edit                10.6 kB         424 kB
+├ ƒ /leases/new                      6.01 kB         419 kB
+├ ƒ /properties/[id]/calendar            0 B         283 kB
+├ ƒ /properties/[id]/edit            9.91 kB         423 kB
+├ ƒ /properties/[id]/guest-settings  6.89 kB         407 kB
+├ ƒ /properties/[id]/listing         10.9 kB         315 kB
+├ ƒ /properties/new                  5.35 kB         418 kB
+├ ƒ /reports                         3.85 kB         306 kB
+├ ƒ /sign-in/[[...sign-in]]              0 B         192 kB
+├ ƒ /sign-up/[[...sign-up]]              0 B         192 kB
+├ ○ /stays                               0 B         192 kB
+├ ƒ /stays/[slug]                    15.6 kB         313 kB
+├ ƒ /stays/confirmation                292 B         192 kB
+├ ƒ /tenants                             0 B         283 kB
+├ ƒ /tenants/[id]/edit               9.57 kB         410 kB
+└ ƒ /tenants/new                     5.02 kB         406 kB
++ First Load JS shared by all         197 kB
+  ├ chunks/03a9c1123de8762d.js       11.2 kB
+  ├ chunks/1cdd8cd4c6b74d09.js       15.6 kB
+  ├ chunks/2368cdc3c6766ab2.js       11.9 kB
+  ├ chunks/32b4d63e10d31351.js       55.4 kB
+  ├ chunks/7b740f43e244e120.js       17.2 kB
+  ├ chunks/8ac1e85569782bfa.js       13.5 kB
+  ├ chunks/d0c20b9b19983b1d.js       37.4 kB
+  ├ chunks/126505ccb2bc8474.css      13.2 kB
+  └ other shared chunks (total)      21.9 kB
+
+
+ƒ Middleware                          103 kB
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
