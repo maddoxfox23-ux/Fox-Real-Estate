@@ -1200,6 +1200,72 @@ export type Database = {
         }
         Relationships: []
       }
+      // 6B-2: members read; writes need admin.update (RLS). updated_by / updated_at are always set by a trigger.
+      // Key format: ^[a-z][a-z0-9_]{1,48}$. Missing flag = false (see Functions.feature_flag).
+      feature_flags: {
+        Row: {
+          account_id: string
+          key: string
+          enabled: boolean
+          updated_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          account_id: string
+          key: string
+          enabled?: boolean
+          updated_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string
+          key?: string
+          enabled?: boolean
+          updated_by?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'feature_flags_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      // 6B-2: GLOBAL. No API role has any privilege on this table. Written only through the service-role function
+      // record_job_run; read only through admin_system_health. Listed here for completeness, do not query it.
+      job_runs: {
+        Row: {
+          id: string
+          job: 'expire-holds' | 'send-emails' | 'maintenance' | 'stripe-webhook'
+          started_at: string
+          finished_at: string
+          ok: boolean
+          summary: Json
+          error: string | null
+        }
+        Insert: {
+          id?: string
+          job: 'expire-holds' | 'send-emails' | 'maintenance' | 'stripe-webhook'
+          started_at: string
+          finished_at?: string
+          ok: boolean
+          summary?: Json
+          error?: string | null
+        }
+        Update: {
+          id?: string
+          job?: 'expire-holds' | 'send-emails' | 'maintenance' | 'stripe-webhook'
+          started_at?: string
+          finished_at?: string
+          ok?: boolean
+          summary?: Json
+          error?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -1574,6 +1640,36 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      // 6B-2: invoker function (RLS applies). false when the flag is missing or belongs to another account.
+      // EXECUTE: authenticated and service_role.
+      feature_flag: {
+        Args: {
+          p_account_id: string
+          p_key: string
+        }
+        Returns: boolean
+      }
+      // 6B-2: SERVICE ROLE ONLY. Returns the new row id. Errors (SQLSTATE 22023): invalid_job, ok_required,
+      // summary_must_be_counts (p_summary must be a JSON object of numbers only, max 20 snake_case keys).
+      // p_error is truncated to 500 chars. Keeps the newest 200 rows per job.
+      record_job_run: {
+        Args: {
+          p_job: 'expire-holds' | 'send-emails' | 'maintenance' | 'stripe-webhook'
+          p_started_at: string | null
+          p_finished_at: string | null
+          p_ok: boolean
+          p_summary?: Json
+          p_error?: string | null
+        }
+        Returns: string
+      }
+      // 6B-2: authenticated. Needs admin.read in the account or platform admin, else 42501. Shape: AdminSystemHealth.
+      admin_system_health: {
+        Args: {
+          p_account_id: string
+        }
+        Returns: Json
+      }
     }
     Enums: {
       account_role: 'owner' | 'member'
@@ -1590,6 +1686,22 @@ export type Database = {
       [_ in never]: never
     }
   }
+}
+
+// Shape of the jsonb returned by admin_system_health (cast the Json result to this after validating).
+export type AdminJobName = 'expire-holds' | 'send-emails' | 'maintenance' | 'stripe-webhook'
+export type AdminJobHealth = {
+  finishedAt: string | null
+  ok: boolean | null
+  error: string | null
+  lastSuccessAt: string | null
+}
+export type AdminSystemHealth = {
+  db: 'ok'
+  lastStripeEvent: { at: string; type: string; scope: 'global' | 'account' } | null
+  emails: { pending: number; failedLast7Days: number; lastSentAt: string | null }
+  holds: { activePendingPayments: number }
+  jobs: Record<AdminJobName, AdminJobHealth> | null
 }
 
 type PublicSchema = Database['public']

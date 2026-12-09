@@ -4,6 +4,7 @@ import type Stripe from "stripe";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe/client";
 import { sendDueEmails } from "@/lib/email/dispatch";
+import { recordJobRun } from "@/lib/auth/job-runs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,6 +38,18 @@ export async function POST(req: Request): Promise<NextResponse> {
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
+  // Record every verified event for the admin health page. Recording can never change the response.
+  const startedAt = new Date();
+  const response = await processEvent(event);
+  await recordJobRun("stripe-webhook", startedAt, {
+    ok: response.status < 400,
+    summary: { events: 1, http_status: response.status },
+    error: response.status < 400 ? null : `Processing failed (HTTP ${response.status})`,
+  });
+  return response;
+}
+
+async function processEvent(event: Stripe.Event): Promise<NextResponse> {
   try {
     const admin = createSupabaseAdminClient();
 

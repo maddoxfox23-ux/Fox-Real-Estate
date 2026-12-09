@@ -12,11 +12,12 @@ import type { Database } from "@/src/types/supabase";
  *   - lib/email/dispatch.ts (called by app/api/cron/send-emails/route.ts and the Stripe webhook),
  *   - actions/booking-cancellation.ts (only after the signed-in staff member's access to the
  *     booking was verified through the RLS client),
+ *   - lib/auth/job-runs.ts (recordJobRun, called by the three cron routes and the Stripe webhook),
  * and ONLY to call the service-role-only RPCs: create_public_booking_hold,
  * attach_checkout_session, confirm_booking_payment, release_booking_hold,
  * expire_stale_holds, get_booking_for_confirmation, claim_due_emails, mark_email_result,
  * anonymize_old_guest_data, get_booking_refund_context, compute_refund_cents,
- * record_booking_refund.
+ * record_booking_refund, record_job_run.
  * Never import it anywhere else and never use it for table reads or writes.
  */
 export function createSupabaseAdminClient(): SupabaseClient<Database> {

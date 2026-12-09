@@ -405,3 +405,37 @@ Revalidates `/admin`, `/admin/roles`, `/admin/roles/<id>`, `/admin/members`, `/a
 
 ## Reports permission (changed, no behavior change for default roles)
 `getPropertyPnl`, `getPortfolioReport`, `getIncomeExpenseSummary` and `GET /api/reports/expenses|pnl|portfolio` now require `reports.read`. Denied: actions return `{ ok: false, error: REPORTS_FORBIDDEN }` ("You don't have permission to view reports"); routes return 403 text/plain with the same message.
+
+---
+
+# 6B-2 settings hub and health
+
+Server Actions in `@/actions/admin-settings` (all `ActionResult<T>`, all call `assertAdmin` first). Client-safe types/constants: `@/lib/validations/admin-settings-types` (no zod; re-exported by `@/lib/validations/admin-settings`). Flag registry: `@/lib/validations/feature-flags` (client-safe). Server-only: `@/lib/auth/feature-flags` (`isFeatureEnabled`), `@/lib/auth/job-runs` (`recordJobRun`).
+
+## Actions
+| Action | Signature | Notes |
+|---|---|---|
+| `getSystemHealth` | `() => ActionResult<SystemHealth>` | read (admin.read or platform admin). RPC `admin_system_health(active account)` with the user-JWT client. `SystemHealth = AdminSystemHealth & { config: Record<string, boolean> \| null }`. `config` = presence booleans for `CONFIG_KEYS` (STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, RESEND_API_KEY, EMAIL_FROM, CRON_SECRET, SUPABASE_SERVICE_ROLE_KEY, NEXT_PUBLIC_SITE_URL); ONLY for platform admins, else `null` (also `jobs` is null for non-platform admins, `lastStripeEvent.scope` is `'account'` for them). Values are never returned. Errors: "Forbidden", 42501 "You don't have permission to do that", generic. |
+| `getSettingsOverview` | `() => ActionResult<SettingsOverview>` | read. `{ canUpdate, account: { notifyOwnerOnBooking, ownerNotificationEmail: string\|null, guestDataRetentionMonths }, properties: PropertyGuestSettingsStatus[] }`. Properties include sold ones; `name` = title or name; link each to `/properties/<propertyId>/guest-settings`. `hasCheckinInstructions` is a boolean (text never returned). Settings fields are null when `hasSettings` is false. |
+| `saveAdminAccountSettings` | `(input: AccountBookingSettingsInput) => ActionResult<AccountSettingsSummary>` | write (admin.update) + `requireRecentAuth()`. Thin wrapper: validates with `accountBookingSettingsSchema`, then calls the existing `saveAccountBookingSettings` (RLS still needs settings.update). Errors: "Forbidden", "Please fix the highlighted fields" + `fieldErrors` (`ownerNotificationEmail`, `guestDataRetentionMonths`), `"reverification_required"`, "You don't have permission to do that", generic. |
+| `listFeatureFlags` | `() => ActionResult<FeatureFlagRow[]>` | read. Registry merged with stored rows. `[]` while the registry is empty: the frontend must hide the Feature flags section when the array is empty. `FeatureFlagRow = { key, label, description, default, enabled (effective), isSet, updatedAt }`. |
+| `setFeatureFlag` | `(key: string, enabled: boolean) => ActionResult<FeatureFlagRow>` | write (admin.update) + `requireRecentAuth()`. Only registry keys: otherwise "Unknown feature flag" (always, while the registry is empty). Upserts via the user client (RLS: admin.update). |
+
+`"reverification_required"` follows the 6B-1 convention (after permission and validation, before any database call). Database errors map: 42501 "You don't have permission to do that"; 28000 "Not signed in"; 23514 "Some values are out of range. Please check them and try again."; other generic "Something went wrong. Please try again.".
+Revalidates `/admin`, `/admin/settings`, `/admin/audit` (and `/account` for account settings).
+
+## Existing account-level settings found (all in `booking_settings`)
+Only three: `notifyOwnerOnBooking`, `ownerNotificationEmail`, `guestDataRetentionMonths` (1-120). Per property (`property_booking_settings`, edited on the guest-settings page, NOT in the hub): time zone, email toggles and schedules, templates, check-in instructions, refund policy. No hold-minutes or stays_indexable setting exists in the code read (the hold is a fixed 32 minutes in the database).
+
+## Job run recording (cron and webhook)
+`recordJobRun(job, startedAt, { ok, summary?, error? })` calls RPC `record_job_run` with the **service-role client** (`lib/supabase/admin.ts`; allowed, confined use, now listed in its doc comment). It never throws; on failure it logs a short label and the route behaves exactly as before.
+| Job | Recorded | summary (numbers only) | error labels |
+|---|---|---|---|
+| `expire-holds` | after the RPC | `{ expired }` | "expire_stale_holds failed", "Unexpected error" |
+| `send-emails` | after `sendDueEmails(25)` | `{ claimed, sent, failed, skipped }` (ok = the job ran; failed emails are counted, not a failed run) | "send_due_emails failed" |
+| `maintenance` | after both steps | `{ expired?, anonymized? }` (a failed step is omitted) | "<step> failed" (ok false if either step failed, even though the HTTP status is still 200 unless both failed) |
+| `stripe-webhook` | every signature-verified event, after processing | `{ events: 1, http_status }` | "Processing failed (HTTP <status>)" (ok = status < 400) |
+Unauthorized cron calls and bad webhook signatures are not recorded.
+
+## Feature flag helper (server-only)
+`isFeatureEnabled(accountId, key) => Promise<boolean>` in `@/lib/auth/feature-flags`: unknown key false; default-false flags use RPC `feature_flag`, default-true flags read the table (the RPC cannot express a default of true); any error returns the registry default. `FEATURE_FLAGS` is empty today (no flag is honored by any code).

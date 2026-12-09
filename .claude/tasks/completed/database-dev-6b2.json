@@ -1,0 +1,79 @@
+{
+  "agent": "database-dev",
+  "phase": "6B-2",
+  "task_id": "6b2",
+  "status": "DONE",
+  "summary": "Audit triggers on settings and payment tables, per-account feature_flags, global job_runs with a service-role-only recorder, and admin_system_health, as one idempotent migration with a 98-assertion pgTAP file. NOTHING WAS EXECUTED (no shell): migration and tests are unrun and must be applied and run by the main session.",
+  "artifacts": [
+    "supabase/migrations/20261218000001_phase6b2_settings_health.sql",
+    "supabase/tests/09_settings_health.test.sql",
+    "supabase/debug/09_settings_health.debug.sql",
+    "src/types/supabase.ts (hand-updated)",
+    ".claude/tasks/completed/database-dev-6b2.json"
+  ],
+  "tables": {
+    "public.feature_flags": "pk(account_id, key); enabled boolean default false; updated_by text and updated_at timestamptz are set by a trigger (client values ignored, a no-op update keeps the old stamps). key check ^[a-z][a-z0-9_]{1,48}$ (SQLSTATE 23514). FK to accounts on delete cascade. RLS: members of the account SELECT; INSERT/UPDATE/DELETE need admin.update (private.permitted_account_ids('admin','update')). Platform admin gets no special access. Audited (record_id = '<account_id>:<key>').",
+    "public.job_runs": "GLOBAL. id, job (expire-holds | send-emails | maintenance | stripe-webhook), started_at, finished_at (default now()), ok, summary jsonb (object of numbers only, max 20 snake_case keys, enforced by a CHECK), error (max 500). RLS on with four deny-all policies; every privilege revoked from public, anon, authenticated AND service_role. Only reachable through record_job_run and admin_system_health. Index (job, started_at desc)."
+  },
+  "functions": {
+    "public.feature_flag(p_account_id uuid, p_key text) returns boolean": "language sql, STABLE, SECURITY INVOKER (so RLS applies), search_path=''. false when the flag is missing or not visible to the caller. EXECUTE: authenticated, service_role (revoked from public/anon). Service role sees every account.",
+    "public.record_job_run(p_job text, p_started_at timestamptz, p_finished_at timestamptz, p_ok boolean, p_summary jsonb default '{}', p_error text default null) returns uuid": "SECURITY DEFINER, search_path=''. EXECUTE: service_role ONLY. p_started_at null -> finish time; p_finished_at null -> now(); start after finish is clamped. Truncates p_error to 500 chars. Prunes inside the function to the newest 200 rows of that job. Errors, all SQLSTATE 22023: invalid_job, ok_required, summary_must_be_counts (summary must be a JSON object whose values are all numbers; text values such as an email address are refused). Backend call: supabase.rpc('record_job_run', { p_job, p_started_at, p_finished_at, p_ok, p_summary, p_error }) with the service-role client.",
+    "public.admin_system_health(p_account_id uuid) returns jsonb": "SECURITY DEFINER, STABLE, search_path=''. EXECUTE: authenticated (revoked from public/anon). Needs admin.read in p_account_id OR platform admin, otherwise 42501 (also 42501 when there is no signed-in user). User-JWT client only (service-role client has no JWT and is refused).",
+    "private.is_counts_object(j jsonb) returns boolean": "immutable helper used by the job_runs summary CHECK. Internal.",
+    "private.feature_flags_stamp()": "trigger function. Internal.",
+    "private.audit_row()": "REPLACED via create or replace (same behaviour as 6B-1 for the 8 existing tables; adds per-table redaction and record ids for the new tables). Not duplicated."
+  },
+  "admin_system_health_jsonb_shape": {
+    "db": "'ok'",
+    "lastStripeEvent": "null | { at: ISO timestamp (stripe_events.received_at), type: text, scope: 'global' | 'account' }. Platform admin: newest event overall (scope 'global'). Everyone else with admin.read: newest event whose booking_id is a booking of the requested account (scope 'account'), else null.",
+    "emails": "{ pending: number, failedLast7Days: number, lastSentAt: ISO timestamp | null }, all scoped to the requested account. pending = booking_emails rows in status 'sending' + emails due but not yet claimed (private.due_email_candidates(now()) for this account's bookings). failedLast7Days = status 'failed' with updated_at in the last 7 days (includes ones still being retried). lastSentAt = max(sent_at) of status 'sent'.",
+    "holds": "{ activePendingPayments: number }  bookings with status 'pending_payment' and hold_expires_at > now()",
+    "jobs": "null unless the caller is a platform admin; then an object with ALL FOUR keys 'expire-holds', 'send-emails', 'maintenance', 'stripe-webhook', each { finishedAt: ISO | null, ok: boolean | null, error: text | null, lastSuccessAt: ISO | null }. A job that never ran has all four values null.",
+    "typescript": "exported from src/types/supabase.ts as AdminSystemHealth, AdminJobHealth, AdminJobName. The function's generated return type is Json; cast after validating."
+  },
+  "audit_changes": {
+    "newly_audited_tables": ["booking_settings", "property_booking_settings", "rent_payments", "booking_payments", "feature_flags"],
+    "record_id": "booking_settings = account_id; property_booking_settings = property_id; feature_flags = '<account_id>:<key>'; rent_payments and booking_payments = id.",
+    "actor": "JWT sub. Null for service role, cron, webhook, public checkout and SQL Editor work (show as 'System'). Verified by tests 2, 3, 18, 20.",
+    "redaction": {
+      "bookings": "guest_name, guest_email, guest_phone, notes (unchanged from 6B-1)",
+      "booking_payments": "note removed (free text, often a guest name). Stripe ids (stripe_payment_intent_id, stripe_refund_id) are kept: identifiers, not secrets. The table has no secret or token columns.",
+      "property_booking_settings": "checkin_instructions removed (may hold door/lockbox codes). Email templates are kept.",
+      "rent_payments": "note kept (same treatment as tenants: admin-only readable, no retention rule).",
+      "booking_settings": "owner_notification_email kept (the owner's own address, admin-only readable)."
+    },
+    "side_effects": "Payments recorded by the Stripe webhook, refunds, and the auto-created settings rows for new accounts and properties now each add an audit row. A change that only touches checkin_instructions still produces an audit row, but its old/new snapshots look identical because the field is redacted."
+  },
+  "decisions_and_justifications": [
+    "feature_flags writes need admin.update, not settings.update: a flag changes behaviour of the whole app, and the default Member role already has settings.update, so using it would let every plain member flip flags (test 42 shows the member can still edit booking settings but not flags). The settings hub server action for flags must therefore check admin.update (has_permission(account,'admin','update')), which RLS also enforces.",
+    "Platform admin has no access to feature_flags (not a member = no rows): flags are business configuration, consistent with 6B-1 where platform admin gets no business data.",
+    "stripe_events has no account_id. The only link is the optional booking_id. Non-platform admins therefore get the newest event tied to one of their account's bookings (scope 'account'); events with no booking are visible to platform admins only. This is a slight widening over 'null for others' and leaks nothing: only events of their own bookings. If you prefer strictly null for non-platform admins, change the else-branch in admin_system_health to leave v_stripe null.",
+    "job_runs also revokes service_role's direct table privileges, so even server code cannot bypass record_job_run's validation or read raw rows.",
+    "summary is restricted to numbers (CHECK + function) rather than trusting callers: this makes 'counts only, no PII, no secrets' a database guarantee."
+  ],
+  "what_the_owner_must_paste": [
+    "1. Paste supabase/migrations/20261218000001_phase6b2_settings_health.sql into the Supabase SQL Editor and run it once (safe to re-run). 6B-1 migration must already be applied. Nothing else to paste; no platform-admin step (reuse the 6B-1 one-liner if not done).",
+    "2. Tell the main session so it runs: supabase test db (or the debug copy supabase/debug/09_settings_health.debug.sql, which prints only failing rows; an empty result means everything passed). Tests 00-08 must also be re-run; 08 should pass unchanged (the new audit rows for settings do not affect its counts, as reviewed by reading)."
+  ],
+  "revert_notes": "Full manual revert is listed in the migration header. Short form: drop functions admin_system_health(uuid) and record_job_run(...); drop tables job_runs, feature_flags; drop private.is_counts_object(jsonb) and private.feature_flags_stamp(); drop the audit_row trigger on booking_settings, property_booking_settings, rent_payments, booking_payments; re-run the private.audit_row definition from the 6B-1 migration. Audit rows already written stay (append-only).",
+  "backend_notes": [
+    "Cron routes and the Stripe webhook: after each run call the service-role client rpc('record_job_run', { p_job: 'expire-holds' | 'send-emails' | 'maintenance' | 'stripe-webhook', p_started_at, p_finished_at, p_ok, p_summary: counts only (numbers), p_error: short message }). Never put emails, names, ids or tokens in p_summary (rejected with 22023) and keep error messages free of secrets.",
+    "Flags: read with the user client select from feature_flags, or rpc('feature_flag', { p_account_id, p_key }). Write with the user client (upsert on account_id,key); RLS requires admin.update. updated_by/updated_at are ignored on input.",
+    "Health page: rpc('admin_system_health', { p_account_id }) with the user-JWT client. 42501 means not allowed (show 403). 'Which keys are configured (yes/no)' is not in this function: backend computes it from process.env and returns booleans only.",
+    "Settings hub for existing settings keeps using booking_settings / property_booking_settings with the user client (RLS: settings.update); those writes are now audited automatically, so the action does not need to write audit rows itself."
+  ],
+  "known_limits_and_followups": [
+    "NOT EXECUTED: no shell was available. SQL and pgTAP were checked by reading only. Run the migration and tests and report any failing assertion number.",
+    "I could not list the migrations folder (no listing tool), so I did not read the 5b checkout migration file. stripe_events columns and the pending_payment status / hold_expires_at semantics were taken from src/types/supabase.ts and the 5c migration. Highest-risk spots on first run: test fixtures inserting bookings (status 'pending_payment' with hold_expires_at, source 'public') and stripe_events (assumes only event_id and type are required), and the assumption that rent_payments updates/deletes by an owner are allowed (tests 7, 8).",
+    "Pending email count calls private.due_email_candidates(now()), which scans all public bookings; fine at this scale, revisit if the portfolio grows large.",
+    "Test 84 compares the health value to the same query computed in the test (it proves the wiring, not the candidate rules, which belong to the 5c tests).",
+    "failedLast7Days uses booking_emails.updated_at, so a row that failed 8 days ago and was retried and failed again 1 day ago counts; a row that failed 8 days ago and was never retried does not.",
+    "Pruning in record_job_run is by started_at; fixtures in the tests use 2095/2100 timestamps so they always win over real rows when the debug file is run against the real database (everything is rolled back).",
+    "Debug file run against the live DB: the platform-admin and fixture rows are rolled back; it does not write permanent data.",
+    "Not changed: policies on stripe_events, rate_limits, booking_emails reads, and the legacy rent_payment_audit / booking_payment_audit tables (they keep running next to the new audit log)."
+  ],
+  "warnings": [
+    "Unrun SQL and unrun pgTAP: apply and run before relying on it.",
+    "src/types/supabase.ts is hand-updated (feature_flags, job_runs, feature_flag, record_job_run, admin_system_health, AdminSystemHealth types)."
+  ]
+}

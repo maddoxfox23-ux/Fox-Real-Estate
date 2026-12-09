@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { recordJobRun } from "@/lib/auth/job-runs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,6 +18,7 @@ export async function GET(req: Request): Promise<NextResponse> {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const startedAt = new Date();
   try {
     const admin = createSupabaseAdminClient();
 
@@ -27,6 +29,19 @@ export async function GET(req: Request): Promise<NextResponse> {
       p_months: null,
     });
     if (anonymizeError) console.error("[cron maintenance] anonymize_old_guest_data", anonymizeError);
+
+    const failedSteps = [
+      expireError ? "expire_stale_holds" : null,
+      anonymizeError ? "anonymize_old_guest_data" : null,
+    ].filter((step): step is string => step !== null);
+    await recordJobRun("maintenance", startedAt, {
+      ok: failedSteps.length === 0,
+      summary: {
+        ...(expireError ? {} : { expired: Number(expired ?? 0) }),
+        ...(anonymizeError ? {} : { anonymized: Number(anonymized ?? 0) }),
+      },
+      error: failedSteps.length > 0 ? `${failedSteps.join(", ")} failed` : null,
+    });
 
     if (expireError && anonymizeError) {
       return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
@@ -40,6 +55,7 @@ export async function GET(req: Request): Promise<NextResponse> {
     );
   } catch (error) {
     console.error("[cron maintenance]", error);
+    await recordJobRun("maintenance", startedAt, { ok: false, error: "Unexpected error" });
     return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
   }
 }

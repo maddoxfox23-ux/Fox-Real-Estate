@@ -1,0 +1,44 @@
+{
+  "agent": "backend-dev",
+  "phase": "6B-2",
+  "task_id": "6b2",
+  "status": "DONE",
+  "summary": "Job-run recording in the three cron routes and Stripe webhook, plus admin-settings actions (health, settings overview, thin account-settings wrapper, feature flags with an empty registry). NOT type-checked (no shell): run tsc and lint.",
+  "artifacts": [
+    "actions/admin-settings.ts",
+    "lib/validations/admin-settings.ts",
+    "lib/validations/admin-settings-types.ts",
+    "lib/validations/feature-flags.ts",
+    "lib/auth/feature-flags.ts",
+    "lib/auth/job-runs.ts",
+    "app/api/cron/expire-holds/route.ts (modified)",
+    "app/api/cron/send-emails/route.ts (modified)",
+    "app/api/cron/maintenance/route.ts (modified)",
+    "app/api/stripe/webhook/route.ts (modified: body moved unchanged into processEvent(event); POST wraps it)",
+    "lib/supabase/admin.ts (doc comment only: lists recordJobRun / record_job_run)",
+    ".claude/tasks/completed/api-contract.md (6B-2 section appended)",
+    ".claude/tasks/completed/backend-dev-6b2.json"
+  ],
+  "actions": ["getSystemHealth", "getSettingsOverview", "saveAdminAccountSettings", "listFeatureFlags", "setFeatureFlag"],
+  "behaviors": [
+    "recordJobRun never throws and is awaited after the work; responses/status codes of the cron routes and webhook are unchanged. Summary is numbers only, error is a fixed short label.",
+    "maintenance records ok=false when either step fails (HTTP behavior unchanged: 500 only when both fail).",
+    "getSystemHealth: config booleans only for platform admins, else null. Shape of the RPC result is checked at runtime before casting.",
+    "Settings overview reuses getAccountBookingSettings and listProperties; the only new query is one select of property_booking_settings (no existing list action) returning flags and a boolean for check-in instructions, never text.",
+    "saveAdminAccountSettings: assertAdmin('update') -> Zod -> requireRecentAuth -> existing saveAccountBookingSettings. No forked logic.",
+    "Feature flags: registry empty, so listFeatureFlags returns [] with no DB call and setFeatureFlag always answers 'Unknown feature flag'."
+  ],
+  "decisions_to_confirm": [
+    "recordJobRun lives in lib/auth/job-runs.ts only because lib/auth/ was the permitted backend folder; the name is a misfit. Moving it to a lib/jobs/ folder needs approval.",
+    "isFeatureEnabled is in lib/auth/feature-flags.ts (server-only) instead of lib/validations/feature-flags.ts, so the client-safe registry file never imports the server client.",
+    "Saving account settings needs BOTH admin.update (hub) and settings.update (RLS on booking_settings). An admin lacking settings.update gets 'You don't have permission to do that'.",
+    "Property guest settings are not editable in the hub (linked only), per the brief."
+  ],
+  "warnings": [
+    "No shell: tsc, lint, build NOT run. Highest-risk typing: Tables 'feature_flags' columns (key, enabled, updated_at) assumed from database-dev notes; process.env[key] index; Json cast in isHealthShape.",
+    "Migration 20261218000001 must be applied or record_job_run / admin_system_health / feature_flags calls fail (recording failures are only logged).",
+    "stripe-webhook runs are recorded after processing; the extra RPC adds a little latency to the 200.",
+    "Reverification is the same fail-closed Clerk mechanism as 6B-1; the frontend must handle the 'reverification_required' string."
+  ],
+  "revert": "Delete actions/admin-settings.ts, lib/validations/admin-settings.ts, admin-settings-types.ts, feature-flags.ts, lib/auth/feature-flags.ts, lib/auth/job-runs.ts and the 6B-2 section of api-contract.md. Remove the recordJobRun import and calls from the three cron routes (git checkout restores them). In the webhook, git checkout app/api/stripe/webhook/route.ts. git checkout lib/supabase/admin.ts for the comment."
+}

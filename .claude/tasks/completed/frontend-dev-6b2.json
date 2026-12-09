@@ -1,0 +1,33 @@
+{
+  "agent": "frontend-dev",
+  "task_id": "6b2",
+  "status": "DONE",
+  "summary": "Built /admin/settings (settings hub) and /admin/health (system health cards, jobs, config checklist) and enabled both in the admin menu.",
+  "routes": ["/admin/settings", "/admin/health"],
+  "artifacts": [
+    "app/(admin)/admin/settings/page.tsx",
+    "app/(admin)/admin/settings/loading.tsx",
+    "app/(admin)/admin/health/page.tsx",
+    "app/(admin)/admin/health/loading.tsx",
+    "components/admin/status-pill.tsx",
+    "components/admin/health-card.tsx",
+    "components/admin/refresh-button.tsx",
+    "components/admin/settings-section.tsx",
+    "components/admin/account-settings-form.tsx",
+    "components/admin/feature-flags-list.tsx",
+    "components/admin/property-settings-table.tsx",
+    "components/admin/admin-nav.tsx (modified: Settings hub now a live link, System health added, Activity icon import)"
+  ],
+  "warnings": [
+    "Backend files did not exist when written (actions/admin-settings.ts, lib/validations/admin-settings-types.ts) and the api-contract has no 6B-2 section. Coded against the names in the task. Imports: getSystemHealth, getSettingsOverview, listFeatureFlags, setFeatureFlag from '@/actions/admin-settings'; types SystemHealth and FeatureFlagRow from '@/lib/validations/admin-settings-types'. tsc may report mismatches there.",
+    "ASSUMED job fields: finishedAt/lastSuccessAt/error nullable strings, ok boolean (null/falsy treated as failed once finishedAt is set). If 'ok' can be null for never-run, that is handled via finishedAt being null.",
+    "ASSUMED getSettingsOverview().data has a 'properties' array of {id, name, status}. It is read defensively as unknown (also accepts propertyName, guestSettingsStatus, customized, configured; a string is shown humanized, true shows 'Customised', otherwise 'Using standard settings'). The account-level values come from the existing getAccountBookingSettings() (known shape), not from the overview. Adjust toPropertyRows in settings/page.tsx once the real shape is known.",
+    "'Guest booking defaults', 'Notifications' and 'Data retention' are ONE section and ONE form: the existing BookingNotificationsForm already holds the owner-notification and retention fields together and I may not edit it. The description explains both. Splitting would need a new form.",
+    "Read-only mode: the existing form has no readOnly prop, so it is wrapped in a disabled fieldset (inputs and Save disabled) plus the shared ReadOnlyNotice. Writes go through useReverifiedAction; a cancelled password prompt is caught and shown inline.",
+    "Stale rule (36h since last success) is applied to expire-holds, send-emails and maintenance; stripe-webhook is event-driven so it shows Success/Failed/Never run only.",
+    "'See changes' links use /admin/audit?entity=booking_settings | property_booking_settings | feature_flags. The audit page passes entity through, but the entity dropdown in components/admin/audit-filters.tsx only lists the 8 permission areas, so those values will not appear selected in the dropdown (the filter itself should still apply). Follow-up: add these three to that dropdown.",
+    "Feature flags section is hidden when the list is empty; shows an error card only if listFeatureFlags fails.",
+    "Per-property Edit links go to /properties/<id>/guest-settings (existing page, outside the admin shell)."
+  ],
+  "revert": "Delete app/(admin)/admin/settings/, app/(admin)/admin/health/ and the new files in components/admin/ (status-pill, health-card, refresh-button, settings-section, account-settings-form, feature-flags-list, property-settings-table). In components/admin/admin-nav.tsx remove the Activity import and the two new ACTIVE_LINKS entries, and put { label: 'Settings hub', icon: SlidersHorizontal } back as the first item of SOON. Or git checkout -- components/admin/admin-nav.tsx and delete the new files."
+}

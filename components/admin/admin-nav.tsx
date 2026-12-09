@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Activity,
   LayoutGrid,
   Puzzle,
   ScrollText,
@@ -19,11 +20,12 @@ const ACTIVE_LINKS: { href: string; label: string; icon: LucideIcon; exact?: boo
   { href: "/admin/roles", label: "Roles & permissions", icon: ShieldCheck },
   { href: "/admin/members", label: "Members", icon: Users },
   { href: "/admin/audit", label: "Audit log", icon: ScrollText },
+  { href: "/admin/settings", label: "Settings hub", icon: SlidersHorizontal },
+  { href: "/admin/health", label: "System health", icon: Activity },
 ];
 
 // Later phases: shown so the owner can see what is coming, but not clickable.
 const SOON: { label: string; icon: LucideIcon }[] = [
-  { label: "Settings hub", icon: SlidersHorizontal },
   { label: "Custom fields", icon: Puzzle },
   { label: "Views & forms", icon: Table2 },
 ];
