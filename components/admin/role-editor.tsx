@@ -1,5 +1,6 @@
 "use client";
 
+import { useReverifiedAction } from "@/components/admin/use-reverified-action";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Info, Lock } from "lucide-react";
@@ -228,7 +229,16 @@ function PermissionMatrix({
   );
 }
 
-export function RoleEditor({ role, readOnly, updateAction, permissionsAction, deleteAction }: Props) {
+export function RoleEditor({
+  role,
+  readOnly,
+  updateAction: rawUpdateAction,
+  permissionsAction: rawPermissionsAction,
+  deleteAction: rawDeleteAction,
+}: Props) {
+  const updateAction = useReverifiedAction(rawUpdateAction);
+  const permissionsAction = useReverifiedAction(rawPermissionsAction);
+  const deleteAction = useReverifiedAction(rawDeleteAction);
   const router = useRouter();
   const isOwnerRole = role.isSystem && role.name.trim().toLowerCase() === "owner";
   const locked = readOnly || isOwnerRole;

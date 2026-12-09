@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { adminErrorMessage } from "@/components/admin/admin-shared";
+import { useReverifiedAction } from "@/components/admin/use-reverified-action";
 import { TABLE, TD, TH, THEAD, TR, TableWrap } from "@/components/layout/data-table";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -25,7 +26,8 @@ type Props = {
   action: (userId: string, roleId: string) => Promise<ActionResult<unknown>>;
 };
 
-export function MembersTable({ members, roles, canUpdate, action }: Props) {
+export function MembersTable({ members, roles, canUpdate, action: rawAction }: Props) {
+  const action = useReverifiedAction(rawAction);
   const router = useRouter();
   const [roleByUser, setRoleByUser] = useState<Record<string, string>>(() =>
     Object.fromEntries(members.map((m) => [m.userId, m.roleId ?? ""])),

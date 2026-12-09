@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { adminErrorMessage } from "@/components/admin/admin-shared";
+import { useReverifiedAction } from "@/components/admin/use-reverified-action";
 import { FormErrorBanner } from "@/components/layout/form-kit";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,7 +39,8 @@ type Props = {
   }) => Promise<ActionResult<unknown>>;
 };
 
-export function CreateRoleDialog({ roles, disabled = false, action }: Props) {
+export function CreateRoleDialog({ roles, disabled = false, action: rawAction }: Props) {
+  const action = useReverifiedAction(rawAction);
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
