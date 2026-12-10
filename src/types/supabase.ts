@@ -1318,6 +1318,146 @@ export type Database = {
           },
         ]
       }
+      // 6B-4: saved list views (presentation only, NOT security). Read: rows for everyone (role_id null) or your own role;
+      // admin.read/update see all. Writes need admin.update. Shapes: SavedViewColumns, SavedViewSort, SavedViewFilter.
+      saved_views: {
+        Row: {
+          id: string
+          account_id: string
+          entity: ViewEntity
+          name: string
+          columns: Json
+          sort: Json | null
+          filter: Json
+          role_id: string | null
+          is_default: boolean
+          updated_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          account_id: string
+          entity: ViewEntity
+          name: string
+          columns: Json
+          sort?: Json | null
+          filter?: Json
+          role_id?: string | null
+          is_default?: boolean
+          updated_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          account_id?: string
+          entity?: ViewEntity
+          name?: string
+          columns?: Json
+          sort?: Json | null
+          filter?: Json
+          role_id?: string | null
+          is_default?: boolean
+          updated_by?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'saved_views_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'saved_views_role_fkey'
+            columns: ['role_id', 'account_id']
+            isOneToOne: false
+            referencedRelation: 'account_roles'
+            referencedColumns: ['id', 'account_id']
+          },
+        ]
+      }
+      // 6B-4: form section/field order per record type and role (presentation only, NOT security; the app must never hide
+      // a required field). Unique per (account_id, entity, role_id) with null counted as a value. Shape: FormLayout.
+      form_layouts: {
+        Row: {
+          id: string
+          account_id: string
+          entity: ViewEntity
+          role_id: string | null
+          layout: Json
+          updated_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          account_id: string
+          entity: ViewEntity
+          role_id?: string | null
+          layout: Json
+          updated_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          account_id?: string
+          entity?: ViewEntity
+          role_id?: string | null
+          layout?: Json
+          updated_by?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'form_layouts_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'form_layouts_role_fkey'
+            columns: ['role_id', 'account_id']
+            isOneToOne: false
+            referencedRelation: 'account_roles'
+            referencedColumns: ['id', 'account_id']
+          },
+        ]
+      }
+      // 6B-4: sidebar order / rename / hide (presentation only; routes stay protected). One row per account. id is
+      // generated from account_id (never send it). Shape: NavItem[].
+      nav_settings: {
+        Row: {
+          account_id: string
+          id: string
+          items: Json
+          updated_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          account_id: string
+          id?: never
+          items: Json
+          updated_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string
+          id?: never
+          items?: Json
+          updated_by?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'nav_settings_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: true
+            referencedRelation: 'accounts'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       // 6B-2: GLOBAL. No API role has any privilege on this table. Written only through the service-role function
       // record_job_run; read only through admin_system_health. Listed here for completeness, do not query it.
       job_runs: {
@@ -1811,6 +1951,21 @@ export type CustomValues = Record<string, CustomValue>
 export type CustomFieldErrorCode =
   | 'CF001' | 'CF002' | 'CF003' | 'CF004' | 'CF005' | 'CF006' | 'CF007' | 'CF008'
   | 'CF010' | 'CF011' | 'CF012' | 'CF013' | 'CF014' | 'CF015' | 'CF016'
+
+// 6B-4: saved views, form layouts, menu settings. The jsonb columns are Json in the table types; narrow with these.
+// A column/field key matches ^(custom.)?[a-z][a-z0-9_]{0,40}$ ('custom.<key>' is a custom field).
+export type ViewEntity = CustomFieldEntity
+export type SavedViewColumns = string[]
+export type SavedViewSort = { key: string; dir: 'asc' | 'desc' }
+export type SavedViewFilter = Record<string, CustomValue | CustomValue[]>
+export type FormLayout = { sections: { title: string; fields: string[] }[]; hidden: string[] }
+export type NavItemKey =
+  | 'dashboard' | 'properties' | 'tenants' | 'leases' | 'bookings' | 'expenses' | 'reports' | 'account'
+export type NavItem = { key: NavItemKey; label?: string; hidden: boolean }
+// Database error codes (SQLSTATE) raised by the 6B-4 guards.
+export type ViewSettingsErrorCode =
+  | 'VW001' | 'VW002' | 'VW003' | 'VW004' | 'VW005' | 'VW006' | 'VW007'
+  | 'VW008' | 'VW009' | 'VW010' | 'VW011' | 'VW012' | 'VW013'
 
 type PublicSchema = Database['public']
 

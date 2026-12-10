@@ -77,7 +77,11 @@ export function useCustomFields(
   stored: CustomValues | undefined,
   isEdit: boolean,
 ) {
-  const shown = (setup?.defs ?? []).filter((d) => d.visible && !d.archived);
+  const layout = setup?.layout;
+  // A field hidden by the form layout is not drawn, checked or sent, so its stored value stays.
+  const shown = (setup?.defs ?? []).filter(
+    (d) => d.visible && !d.archived && (d.required || !layout?.hidden.includes(`custom.${d.key}`)),
+  );
   const canEdit = (def: CustomFieldDef) => !def.readOnly || setup?.canEditReadOnly === true;
 
   const [initial] = useState<Drafts>(() =>
@@ -139,16 +143,29 @@ export function useCustomFields(
     return Object.keys(next).length > 0;
   };
 
-  return { shown, drafts, errors, canEdit, setDraft, validate, payload, applyServerErrors };
+  // Layout sections first (empty ones skipped), then everything not placed in one.
+  const placed = new Set<string>();
+  const groups = (layout?.sections ?? []).map((section) => ({
+    title: section.title || "Additional details",
+    defs: section.fields.flatMap((key) => {
+      const def = shown.find((d) => `custom.${d.key}` === key);
+      if (!def) return [];
+      placed.add(def.key);
+      return [def];
+    }),
+  }));
+  groups.push({ title: "Additional details", defs: shown.filter((d) => !placed.has(d.key)) });
+  const sections = groups.filter((g) => g.defs.length > 0);
+
+  return { sections, shown, drafts, errors, canEdit, setDraft, validate, payload, applyServerErrors };
 }
 
 export function CustomFieldsSection({ fields }: { fields: ReturnType<typeof useCustomFields> }) {
-  const { shown, drafts, errors, canEdit, setDraft } = fields;
-  if (shown.length === 0) return null;
+  const { sections, drafts, errors, canEdit, setDraft } = fields;
 
-  return (
-    <FormSection legend="Additional details">
-      {shown.map((def) => {
+  return sections.map((section, index) => (
+    <FormSection key={index} legend={section.title}>
+      {section.defs.map((def) => {
         const id = `cf-${def.key}`;
         const value = drafts[def.key] ?? "";
         const error = errors[def.key] || undefined;
@@ -242,5 +259,5 @@ export function CustomFieldsSection({ fields }: { fields: ReturnType<typeof useC
         );
       })}
     </FormSection>
-  );
+  ));
 }

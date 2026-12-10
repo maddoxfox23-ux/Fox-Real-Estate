@@ -33,6 +33,7 @@ import {
 } from "@/lib/validations/lease";
 import { CustomFieldsSection, useCustomFields } from "@/components/custom-fields/custom-fields-section";
 import type { CustomFieldSetup } from "@/components/custom-fields/load-custom-fields";
+import { useHiddenFields } from "@/components/views/use-hidden-fields";
 import type { CustomValues, WithCustomValues } from "@/lib/validations/custom-fields-types";
 import type { ActionResult } from "@/lib/validations/result";
 import type { Tables } from "@/src/types/supabase";
@@ -112,6 +113,7 @@ export function LeaseForm({
   });
 
   const custom = useCustomFields(customFields, lease?.customValues, Boolean(lease));
+  const show = useHiddenFields(customFields?.layout);
 
   const fieldError = (name: FieldPath<LeaseFormInput>): string | undefined => {
     const message = errors[name]?.message;
@@ -229,9 +231,11 @@ export function LeaseForm({
         <FormField id="start_date" label="Start date" required error={fieldError("start_date")}>
           <Input {...register("start_date")} {...inputProps("start_date")} type="date" />
         </FormField>
-        <FormField id="end_date" label="End date (optional)" error={fieldError("end_date")}>
-          <Input {...register("end_date")} {...inputProps("end_date")} type="date" />
-        </FormField>
+        {show("end_date", errors.end_date) ? (
+          <FormField id="end_date" label="End date (optional)" error={fieldError("end_date")}>
+            <Input {...register("end_date")} {...inputProps("end_date")} type="date" />
+          </FormField>
+        ) : null}
         <FormField id="status" label="Status" error={fieldError("status")}>
         <Controller
           control={control}
@@ -282,25 +286,29 @@ export function LeaseForm({
             placeholder="1"
           />
         </FormField>
-        <FormField
-          id="security_deposit"
-          label="Security deposit (USD, optional)"
-          error={fieldError("security_deposit")}
-        >
-          <Input
-            {...register("security_deposit")}
-            {...inputProps("security_deposit")}
-            inputMode="decimal"
-            placeholder="0.00"
-          />
-        </FormField>
-        <FormField id="notes" label="Notes (optional)" error={fieldError("notes")}>
-          <Textarea
-            {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
-            {...inputProps("notes")}
-            rows={4}
-          />
-        </FormField>
+        {show("security_deposit", errors.security_deposit) ? (
+          <FormField
+            id="security_deposit"
+            label="Security deposit (USD, optional)"
+            error={fieldError("security_deposit")}
+          >
+            <Input
+              {...register("security_deposit")}
+              {...inputProps("security_deposit")}
+              inputMode="decimal"
+              placeholder="0.00"
+            />
+          </FormField>
+        ) : null}
+        {show("notes", errors.notes) ? (
+          <FormField id="notes" label="Notes (optional)" error={fieldError("notes")}>
+            <Textarea
+              {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
+              {...inputProps("notes")}
+              rows={4}
+            />
+          </FormField>
+        ) : null}
       </FormSection>
 
       <CustomFieldsSection fields={custom} />

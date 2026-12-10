@@ -40,6 +40,7 @@ import {
 } from "@/lib/validations/expense";
 import { CustomFieldsSection, useCustomFields } from "@/components/custom-fields/custom-fields-section";
 import type { CustomFieldSetup } from "@/components/custom-fields/load-custom-fields";
+import { useHiddenFields } from "@/components/views/use-hidden-fields";
 import type { CustomValues, WithCustomValues } from "@/lib/validations/custom-fields-types";
 import type { ActionResult } from "@/lib/validations/result";
 
@@ -134,6 +135,7 @@ export function ExpenseForm({
   }));
 
   const custom = useCustomFields(customFields, expense?.customValues, Boolean(expense));
+  const show = useHiddenFields(customFields?.layout);
 
   const fieldError = (name: FieldPath<ExpenseFormInput>): string | undefined => {
     const message = errors[name]?.message;
@@ -360,23 +362,27 @@ export function ExpenseForm({
         >
           <Input {...register("expense_date")} {...inputProps("expense_date")} type="date" />
         </FormField>
-        <FormField
-          id={`${idPrefix}-vendor`}
-          label="Vendor (optional)"
-          error={fieldError("vendor")}
-        >
-          <Input
-            {...register("vendor", { setValueAs: (v: string | null) => v ?? "" })}
-            {...inputProps("vendor")}
-          />
-        </FormField>
-        <FormField id={`${idPrefix}-notes`} label="Notes (optional)" error={fieldError("notes")}>
-          <Textarea
-            {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
-            {...inputProps("notes")}
-            rows={3}
-          />
-        </FormField>
+        {show("vendor", errors.vendor) ? (
+          <FormField
+            id={`${idPrefix}-vendor`}
+            label="Vendor (optional)"
+            error={fieldError("vendor")}
+          >
+            <Input
+              {...register("vendor", { setValueAs: (v: string | null) => v ?? "" })}
+              {...inputProps("vendor")}
+            />
+          </FormField>
+        ) : null}
+        {show("notes", errors.notes) ? (
+          <FormField id={`${idPrefix}-notes`} label="Notes (optional)" error={fieldError("notes")}>
+            <Textarea
+              {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
+              {...inputProps("notes")}
+              rows={3}
+            />
+          </FormField>
+        ) : null}
       </FormSection>
 
       <CustomFieldsSection fields={custom} />

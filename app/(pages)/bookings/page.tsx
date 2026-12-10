@@ -2,15 +2,14 @@ import Link from "next/link";
 import { listBookings } from "@/actions/bookings";
 import { BookingStatusBadge } from "@/components/bookings/booking-status-badge";
 import { BookingViewTabs } from "@/components/bookings/booking-view-tabs";
+import { applyView, HeaderCells, RowCells, type Column } from "@/components/views/list-columns";
+import { loadListView } from "@/components/views/load-list-view";
+import { ViewSwitcher } from "@/components/views/view-switcher";
 import {
   EmptyState,
   ROW_LINK,
   TABLE,
-  TD,
-  TD_NUM,
-  TH,
   THEAD,
-  TH_NUM,
   TR,
   TableWrap,
 } from "@/components/layout/data-table";
@@ -18,17 +17,50 @@ import { PageHeader } from "@/components/layout/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { ErrorCard } from "@/components/ui/error-card";
 import { formatCents, formatDate } from "@/lib/format";
-import { BOOKING_VIEW_LABELS, bookingViewSchema } from "@/lib/validations/booking";
+import {
+  BOOKING_VIEW_LABELS,
+  bookingViewSchema,
+  type BookingListItem,
+} from "@/lib/validations/booking";
+
+const COLUMNS: Record<string, Column<BookingListItem>> = {
+  guest: {
+    rowHeader: "font-normal",
+    render: (b) => (
+      <Link href={`/bookings/${b.id}`} className={ROW_LINK}>
+        {b.guest_name}
+      </Link>
+    ),
+    sort: (b) => b.guest_name,
+  },
+  property: { render: (b) => b.property.name, sort: (b) => b.property.name },
+  check_in: { nowrap: true, render: (b) => formatDate(b.check_in), sort: (b) => b.check_in },
+  check_out: { nowrap: true, render: (b) => formatDate(b.check_out), sort: (b) => b.check_out },
+  nights: { numeric: true, render: (b) => b.nights, sort: (b) => b.nights },
+  total: { numeric: true, render: (b) => formatCents(b.total_cents), sort: (b) => b.total_cents },
+  paid: { numeric: true, render: (b) => formatCents(b.paidCents), sort: (b) => b.paidCents },
+  balance_due: {
+    numeric: true,
+    render: (b) => formatCents(b.balanceDueCents),
+    sort: (b) => b.balanceDueCents,
+  },
+  status: { render: (b) => <BookingStatusBadge status={b.status} />, sort: (b) => b.status },
+};
 
 export default async function BookingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string | string[] }>;
+  // `view` is the Upcoming/Past/Cancelled tab here, so saved views use `saved`.
+  searchParams: Promise<{ view?: string | string[]; saved?: string | string[] }>;
 }) {
-  const { view: rawView } = await searchParams;
+  const { view: rawView, saved: rawSaved } = await searchParams;
   const parsed = bookingViewSchema.safeParse(typeof rawView === "string" ? rawView : undefined);
   const view = parsed.success ? parsed.data : "upcoming";
-  const result = await listBookings(view);
+  const [result, saved] = await Promise.all([
+    listBookings(view),
+    loadListView("bookings", rawSaved),
+  ]);
+  const { columns, rows } = applyView("bookings", COLUMNS, saved, result.ok ? result.data : []);
 
   return (
     <div className="grid gap-6">
@@ -42,7 +74,9 @@ export default async function BookingsPage({
         }
       />
 
-      <BookingViewTabs active={view} />
+      <BookingViewTabs active={view} saved={typeof rawSaved === "string" ? rawSaved : undefined} />
+
+      <ViewSwitcher path="/bookings" param="saved" keep={{ view }} saved={saved} />
 
       {!result.ok ? (
         <ErrorCard title="We couldn't load your bookings" message={result.error} />
@@ -59,35 +93,13 @@ export default async function BookingsPage({
             <caption className="sr-only">{BOOKING_VIEW_LABELS[view]} bookings</caption>
             <thead className={THEAD}>
               <tr>
-                <th scope="col" className={TH}>Guest</th>
-                <th scope="col" className={TH}>Property</th>
-                <th scope="col" className={TH}>Check-in</th>
-                <th scope="col" className={TH}>Check-out</th>
-                <th scope="col" className={TH_NUM}>Nights</th>
-                <th scope="col" className={TH_NUM}>Total</th>
-                <th scope="col" className={TH_NUM}>Paid</th>
-                <th scope="col" className={TH_NUM}>Balance due</th>
-                <th scope="col" className={TH}>Status</th>
+                <HeaderCells columns={columns} />
               </tr>
             </thead>
             <tbody>
-              {result.data.map((booking) => (
+              {rows.map((booking) => (
                 <tr key={booking.id} className={TR}>
-                  <th scope="row" className={`${TD} text-left font-normal`}>
-                    <Link href={`/bookings/${booking.id}`} className={ROW_LINK}>
-                      {booking.guest_name}
-                    </Link>
-                  </th>
-                  <td className={TD}>{booking.property.name}</td>
-                  <td className={`${TD} whitespace-nowrap`}>{formatDate(booking.check_in)}</td>
-                  <td className={`${TD} whitespace-nowrap`}>{formatDate(booking.check_out)}</td>
-                  <td className={TD_NUM}>{booking.nights}</td>
-                  <td className={TD_NUM}>{formatCents(booking.total_cents)}</td>
-                  <td className={TD_NUM}>{formatCents(booking.paidCents)}</td>
-                  <td className={TD_NUM}>{formatCents(booking.balanceDueCents)}</td>
-                  <td className={TD}>
-                    <BookingStatusBadge status={booking.status} />
-                  </td>
+                  <RowCells columns={columns} row={booking} />
                 </tr>
               ))}
             </tbody>

@@ -1,10 +1,10 @@
 import { createTenant } from "@/actions/tenants";
-import { loadCustomFields } from "@/components/custom-fields/load-custom-fields";
+import { loadFormSetup } from "@/components/custom-fields/load-custom-fields";
 import { PageHeader } from "@/components/layout/page-header";
 import { TenantForm } from "@/components/tenants/tenant-form";
 
 export default async function NewTenantPage() {
-  const customFields = await loadCustomFields("tenants");
+  const customFields = await loadFormSetup("tenants");
 
   return (
     <div className="grid gap-6">

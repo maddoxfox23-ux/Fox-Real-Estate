@@ -21,9 +21,11 @@ type Props = {
   categories: Option[];
   /** Current (already parsed) filter values. */
   values: { property: string; category: string; from: string | null; to: string | null };
+  /** The saved-view choice in the URL, kept when filters change. */
+  viewParam?: string;
 };
 
-export function ExpenseFilters({ properties, categories, values }: Props) {
+export function ExpenseFilters({ properties, categories, values, viewParam }: Props) {
   const router = useRouter();
   const [property, setProperty] = useState<string>(values.property);
   const [category, setCategory] = useState<string>(values.category);
@@ -47,6 +49,7 @@ export function ExpenseFilters({ properties, categories, values }: Props) {
     if (category && category !== "all") params.set("category", category);
     if (from) params.set("from", from);
     if (to) params.set("to", to);
+    if (viewParam) params.set("view", viewParam);
     const query = params.toString();
     router.push(query ? `/expenses?${query}` : "/expenses");
   };
@@ -56,7 +59,7 @@ export function ExpenseFilters({ properties, categories, values }: Props) {
     setCategory("all");
     setFrom("");
     setTo("");
-    router.push("/expenses");
+    router.push(viewParam ? `/expenses?view=${encodeURIComponent(viewParam)}` : "/expenses");
   };
 
   return (

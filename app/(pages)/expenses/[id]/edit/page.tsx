@@ -5,7 +5,7 @@ import { deleteExpense, getExpense, removeReceipt, updateExpense, uploadReceipt 
 import { listProperties } from "@/actions/properties";
 import { DeleteExpenseButton } from "@/components/expenses/delete-expense-button";
 import { ExpenseForm } from "@/components/expenses/expense-form";
-import { loadCustomFields } from "@/components/custom-fields/load-custom-fields";
+import { loadFormSetup } from "@/components/custom-fields/load-custom-fields";
 import { PageHeader } from "@/components/layout/page-header";
 import { ReceiptSection } from "@/components/expenses/receipt-section";
 import { ErrorCard } from "@/components/ui/error-card";
@@ -18,7 +18,7 @@ export default async function EditExpensePage({ params }: { params: Promise<{ id
     listProperties(),
     listExpenseCategories({ includeArchived: true }),
     getCurrentAccount(),
-    loadCustomFields("expenses"),
+    loadFormSetup("expenses"),
   ]);
 
   if (!expenseResult.ok) notFound();

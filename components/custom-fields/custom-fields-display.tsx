@@ -6,7 +6,7 @@ import type {
   CustomValues,
 } from "@/lib/validations/custom-fields-types";
 
-function display(def: CustomFieldDef, value: CustomValue | undefined): string {
+export function formatCustomValue(def: CustomFieldDef, value: CustomValue | undefined): string {
   if (value === undefined || value === null || value === "") return "—";
   if (def.fieldType === "money_cents" && typeof value === "number") return formatCents(value);
   if (def.fieldType === "number" && typeof value === "number") {
@@ -43,7 +43,7 @@ export function CustomFieldsDisplay({
             >
               <dt className="text-muted-foreground">{def.label}</dt>
               <dd className="font-medium break-words whitespace-pre-wrap">
-                {display(def, values?.[def.key])}
+                {formatCustomValue(def, values?.[def.key])}
               </dd>
             </div>
           ))}

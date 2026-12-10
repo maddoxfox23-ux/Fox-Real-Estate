@@ -1,7 +1,7 @@
 import { createLease } from "@/actions/leases";
 import { listProperties } from "@/actions/properties";
 import { listTenants } from "@/actions/tenants";
-import { loadCustomFields } from "@/components/custom-fields/load-custom-fields";
+import { loadFormSetup } from "@/components/custom-fields/load-custom-fields";
 import { PageHeader } from "@/components/layout/page-header";
 import { LeaseForm } from "@/components/leases/lease-form";
 import { ErrorCard } from "@/components/ui/error-card";
@@ -15,7 +15,7 @@ export default async function NewLeasePage({
   const [properties, tenants, customFields] = await Promise.all([
     listProperties(),
     listTenants(),
-    loadCustomFields("leases"),
+    loadFormSetup("leases"),
   ]);
 
   if (!properties.ok) {

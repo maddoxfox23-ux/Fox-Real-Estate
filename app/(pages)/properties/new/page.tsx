@@ -1,10 +1,10 @@
 import { createProperty } from "@/actions/properties";
-import { loadCustomFields } from "@/components/custom-fields/load-custom-fields";
+import { loadFormSetup } from "@/components/custom-fields/load-custom-fields";
 import { PageHeader } from "@/components/layout/page-header";
 import { PropertyForm } from "@/components/properties/property-form";
 
 export default async function NewPropertyPage() {
-  const customFields = await loadCustomFields("properties");
+  const customFields = await loadFormSetup("properties");
 
   return (
     <div className="grid gap-6">

@@ -36,6 +36,7 @@ import {
 import { dollarsToCents } from "@/lib/validations/money";
 import { CustomFieldsSection, useCustomFields } from "@/components/custom-fields/custom-fields-section";
 import type { CustomFieldSetup } from "@/components/custom-fields/load-custom-fields";
+import { useHiddenFields } from "@/components/views/use-hidden-fields";
 import type { CustomValues, WithCustomValues } from "@/lib/validations/custom-fields-types";
 import type { ActionResult } from "@/lib/validations/result";
 
@@ -149,6 +150,7 @@ export function BookingForm({
   })();
 
   const custom = useCustomFields(customFields, booking?.customValues, Boolean(booking));
+  const show = useHiddenFields(customFields?.layout);
 
   const fieldError = (name: FieldPath<BookingFormInput>): string | undefined => {
     const message = errors[name]?.message;
@@ -232,12 +234,16 @@ export function BookingForm({
       <FormField id="guest_name" label="Guest name" required error={fieldError("guest_name")}>
         <Input {...register("guest_name")} {...inputProps("guest_name")} autoComplete="off" />
       </FormField>
-      <FormField id="guest_email" label="Guest email (optional)" error={fieldError("guest_email")}>
-        <Input {...register("guest_email")} {...inputProps("guest_email")} type="email" />
-      </FormField>
-      <FormField id="guest_phone" label="Guest phone (optional)" error={fieldError("guest_phone")}>
-        <Input {...register("guest_phone")} {...inputProps("guest_phone")} type="tel" />
-      </FormField>
+      {show("guest_email", errors.guest_email) ? (
+        <FormField id="guest_email" label="Guest email (optional)" error={fieldError("guest_email")}>
+          <Input {...register("guest_email")} {...inputProps("guest_email")} type="email" />
+        </FormField>
+      ) : null}
+      {show("guest_phone", errors.guest_phone) ? (
+        <FormField id="guest_phone" label="Guest phone (optional)" error={fieldError("guest_phone")}>
+          <Input {...register("guest_phone")} {...inputProps("guest_phone")} type="tel" />
+        </FormField>
+      ) : null}
       </FormSection>
 
       <FormSection legend="Stay">
@@ -258,14 +264,16 @@ export function BookingForm({
             type="date"
           />
         </FormField>
-        <FormField id="guest_count" label="Guests (1-50)" error={fieldError("guest_count")}>
-          <Input
-            {...register("guest_count")}
-            {...inputProps("guest_count")}
-            inputMode="numeric"
-            placeholder="1"
-          />
-        </FormField>
+        {show("guest_count", errors.guest_count) ? (
+          <FormField id="guest_count" label="Guests (1-50)" error={fieldError("guest_count")}>
+            <Input
+              {...register("guest_count")}
+              {...inputProps("guest_count")}
+              inputMode="numeric"
+              placeholder="1"
+            />
+          </FormField>
+        ) : null}
       </FormSection>
 
       <FormSection legend="Pricing">
@@ -343,13 +351,15 @@ export function BookingForm({
       </FormField>
       )}
 
-      <FormField id="notes" label="Notes (optional)" error={fieldError("notes")}>
-        <Textarea
-          {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
-          {...inputProps("notes")}
-          rows={4}
-        />
-      </FormField>
+      {show("notes", errors.notes) ? (
+        <FormField id="notes" label="Notes (optional)" error={fieldError("notes")}>
+          <Textarea
+            {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
+            {...inputProps("notes")}
+            rows={4}
+          />
+        </FormField>
+      ) : null}
       </FormSection>
 
       <CustomFieldsSection fields={custom} />

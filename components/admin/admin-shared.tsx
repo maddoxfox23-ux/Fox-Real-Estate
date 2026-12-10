@@ -80,6 +80,9 @@ const AUDIT_ENTITY_LABELS: Record<string, string> = {
   rent_payments: "Rent payment",
   booking_payments: "Booking payment",
   feature_flags: "Feature switch",
+  saved_views: "Saved view",
+  form_layouts: "Form layout",
+  nav_settings: "Menu settings",
   accounts: "Account",
 };
 
@@ -98,6 +101,9 @@ export const AUDIT_ENTITY_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "booking_settings", label: "Booking settings" },
   { value: "property_booking_settings", label: "Property booking settings" },
   { value: "feature_flags", label: "Feature switches" },
+  { value: "saved_views", label: "Saved views" },
+  { value: "form_layouts", label: "Form layouts" },
+  { value: "nav_settings", label: "Menu settings" },
 ];
 
 export function entityLabel(entity: string): string {

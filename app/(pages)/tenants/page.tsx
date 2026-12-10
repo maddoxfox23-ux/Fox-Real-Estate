@@ -1,15 +1,31 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { listTenants } from "@/actions/tenants";
-import { EmptyState, TABLE, TD, TD_ACTIONS, TH, THEAD, TR, TableWrap } from "@/components/layout/data-table";
+import { applyView, HeaderCells, RowCells, type Column } from "@/components/views/list-columns";
+import { loadListView } from "@/components/views/load-list-view";
+import { ViewSwitcher } from "@/components/views/view-switcher";
+import { EmptyState, TABLE, TD_ACTIONS, TH, THEAD, TR, TableWrap } from "@/components/layout/data-table";
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { ErrorCard } from "@/components/ui/error-card";
+import type { Tables } from "@/src/types/supabase";
 
 export const metadata: Metadata = { title: "Tenants" };
 
-export default async function TenantsPage() {
-  const result = await listTenants();
+const COLUMNS: Record<string, Column<Tables<"tenants">>> = {
+  name: { rowHeader: "font-medium", render: (t) => t.full_name, sort: (t) => t.full_name },
+  email: { render: (t) => t.email ?? "—", sort: (t) => t.email },
+  phone: { render: (t) => t.phone ?? "—", sort: (t) => t.phone },
+};
+
+export default async function TenantsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string | string[] }>;
+}) {
+  const { view } = await searchParams;
+  const [result, saved] = await Promise.all([listTenants(), loadListView("tenants", view)]);
+  const { columns, rows } = applyView("tenants", COLUMNS, saved, result.ok ? result.data : []);
 
   return (
     <div className="grid gap-6">
@@ -22,6 +38,8 @@ export default async function TenantsPage() {
           </Link>
         }
       />
+
+      <ViewSwitcher path="/tenants" saved={saved} />
 
       {!result.ok ? (
         <ErrorCard title="We couldn't load your tenants" message={result.error} />
@@ -38,20 +56,16 @@ export default async function TenantsPage() {
             <caption className="sr-only">Tenants</caption>
             <thead className={THEAD}>
               <tr>
-                <th scope="col" className={TH}>Name</th>
-                <th scope="col" className={TH}>Email</th>
-                <th scope="col" className={TH}>Phone</th>
+                <HeaderCells columns={columns} />
                 <th scope="col" className={TH}>
                   <span className="sr-only">Actions</span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              {result.data.map((tenant) => (
+              {rows.map((tenant) => (
                 <tr key={tenant.id} className={TR}>
-                  <th scope="row" className={`${TD} text-left font-medium`}>{tenant.full_name}</th>
-                  <td className={TD}>{tenant.email ?? "—"}</td>
-                  <td className={TD}>{tenant.phone ?? "—"}</td>
+                  <RowCells columns={columns} row={tenant} />
                   <td className={TD_ACTIONS}>
                     <Link
                       href={`/tenants/${tenant.id}/edit`}

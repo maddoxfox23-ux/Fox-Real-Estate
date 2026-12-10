@@ -218,3 +218,4 @@ Recorded after the owner approved the plan and chose the recommendations.
 10. **Gate before 6B starts:** `phase6a-done` tag. Database-dev may draft the first 6B migration in parallel with 6A (different files).
 
 **Update:** the owner gave the go-ahead for 6B-3 (custom fields) and for all 6A extras. 6B-4 still waits for a separate yes.
+**Update:** the owner gave the go-ahead for 6B-4 (views, forms, menu). Business-rules-lite (optional) is left out.

@@ -23,11 +23,7 @@ const ACTIVE_LINKS: { href: string; label: string; icon: LucideIcon; exact?: boo
   { href: "/admin/settings", label: "Settings hub", icon: SlidersHorizontal },
   { href: "/admin/health", label: "System health", icon: Activity },
   { href: "/admin/fields", label: "Custom fields", icon: Puzzle },
-];
-
-// Later phases: shown so the owner can see what is coming, but not clickable.
-const SOON: { label: string; icon: LucideIcon }[] = [
-  { label: "Views & forms", icon: Table2 },
+  { href: "/admin/views", label: "Views & forms", icon: Table2 },
 ];
 
 /** Left menu on wide screens, a scrolling strip under the header on phones. */
@@ -57,23 +53,6 @@ export function AdminNav() {
                 <Icon className="size-4 shrink-0" aria-hidden="true" />
                 {link.label}
               </Link>
-            </li>
-          );
-        })}
-        {SOON.map((item) => {
-          const Icon = item.icon;
-          return (
-            <li key={item.label} className="shrink-0">
-              <span
-                aria-disabled="true"
-                className="flex cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap text-muted-foreground/60"
-              >
-                <Icon className="size-4 shrink-0" aria-hidden="true" />
-                {item.label}
-                <span className="rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none">
-                  Coming soon
-                </span>
-              </span>
             </li>
           );
         })}

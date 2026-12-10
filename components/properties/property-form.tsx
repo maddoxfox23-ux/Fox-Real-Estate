@@ -28,6 +28,7 @@ import {
 } from "@/lib/validations/property";
 import { CustomFieldsSection, useCustomFields } from "@/components/custom-fields/custom-fields-section";
 import type { CustomFieldSetup } from "@/components/custom-fields/load-custom-fields";
+import { useHiddenFields } from "@/components/views/use-hidden-fields";
 import type { CustomValues, WithCustomValues } from "@/lib/validations/custom-fields-types";
 import type { ActionResult } from "@/lib/validations/result";
 import type { Tables } from "@/src/types/supabase";
@@ -81,6 +82,7 @@ export function PropertyForm({ action, property, customFields }: PropertyFormPro
   });
 
   const custom = useCustomFields(customFields, property?.customValues, Boolean(property));
+  const show = useHiddenFields(customFields?.layout);
 
   const fieldError = (name: FieldPath<PropertyFormInput>): string | undefined => {
     const message = errors[name]?.message;
@@ -188,13 +190,15 @@ export function PropertyForm({ action, property, customFields }: PropertyFormPro
         <Field id="address_line1" label="Address" required error={fieldError("address_line1")}>
           <Input {...register("address_line1")} {...inputProps("address_line1")} autoComplete="address-line1" />
         </Field>
-        <Field id="address_line2" label="Address line 2 (optional)" error={fieldError("address_line2")}>
-          <Input
-            {...register("address_line2", { setValueAs: (v: string | null) => v ?? "" })}
-            {...inputProps("address_line2")}
-            autoComplete="address-line2"
-          />
-        </Field>
+        {show("address_line2", errors.address_line2) ? (
+          <Field id="address_line2" label="Address line 2 (optional)" error={fieldError("address_line2")}>
+            <Input
+              {...register("address_line2", { setValueAs: (v: string | null) => v ?? "" })}
+              {...inputProps("address_line2")}
+              autoComplete="address-line2"
+            />
+          </Field>
+        ) : null}
         <Field id="city" label="City" required error={fieldError("city")}>
           <Input {...register("city")} {...inputProps("city")} autoComplete="address-level2" />
         </Field>
@@ -204,26 +208,39 @@ export function PropertyForm({ action, property, customFields }: PropertyFormPro
         <Field id="postal_code" label="Postal code" required error={fieldError("postal_code")}>
           <Input {...register("postal_code")} {...inputProps("postal_code")} autoComplete="postal-code" />
         </Field>
-        <Field id="country" label="Country" error={fieldError("country")}>
-          <Input {...register("country")} {...inputProps("country")} autoComplete="country-name" />
-        </Field>
+        {show("country", errors.country) ? (
+          <Field id="country" label="Country" error={fieldError("country")}>
+            <Input {...register("country")} {...inputProps("country")} autoComplete="country-name" />
+          </Field>
+        ) : null}
       </FormSection>
 
-      <FormSection legend="Value and notes">
-        <Field id="purchase_price" label="Purchase price (USD, optional)" error={fieldError("purchase_price")}>
-          <Input {...register("purchase_price")} {...inputProps("purchase_price")} inputMode="decimal" placeholder="0" />
-        </Field>
-        <Field id="current_value" label="Current value (USD, optional)" error={fieldError("current_value")}>
-          <Input {...register("current_value")} {...inputProps("current_value")} inputMode="decimal" placeholder="0" />
-        </Field>
-        <Field id="notes" label="Notes (optional)" error={fieldError("notes")}>
-          <Textarea
-            {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
-            {...inputProps("notes")}
-            rows={4}
-          />
-        </Field>
-      </FormSection>
+      {["purchase_price", "current_value", "notes"].some((name) => show(name)) ||
+      errors.purchase_price ||
+      errors.current_value ||
+      errors.notes ? (
+        <FormSection legend="Value and notes">
+          {show("purchase_price", errors.purchase_price) ? (
+            <Field id="purchase_price" label="Purchase price (USD, optional)" error={fieldError("purchase_price")}>
+              <Input {...register("purchase_price")} {...inputProps("purchase_price")} inputMode="decimal" placeholder="0" />
+            </Field>
+          ) : null}
+          {show("current_value", errors.current_value) ? (
+            <Field id="current_value" label="Current value (USD, optional)" error={fieldError("current_value")}>
+              <Input {...register("current_value")} {...inputProps("current_value")} inputMode="decimal" placeholder="0" />
+            </Field>
+          ) : null}
+          {show("notes", errors.notes) ? (
+            <Field id="notes" label="Notes (optional)" error={fieldError("notes")}>
+              <Textarea
+                {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
+                {...inputProps("notes")}
+                rows={4}
+              />
+            </Field>
+          ) : null}
+        </FormSection>
+      ) : null}
 
       <CustomFieldsSection fields={custom} />
 

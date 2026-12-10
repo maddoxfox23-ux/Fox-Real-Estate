@@ -1,6 +1,6 @@
 import { createBooking } from "@/actions/bookings";
 import { listProperties } from "@/actions/properties";
-import { loadCustomFields } from "@/components/custom-fields/load-custom-fields";
+import { loadFormSetup } from "@/components/custom-fields/load-custom-fields";
 import { PageHeader } from "@/components/layout/page-header";
 import { BookingForm } from "@/components/bookings/booking-form";
 import { ErrorCard } from "@/components/ui/error-card";
@@ -16,7 +16,7 @@ export default async function NewBookingPage({
   const { propertyId, checkIn } = await searchParams;
   const [properties, customFields] = await Promise.all([
     listProperties(),
-    loadCustomFields("bookings"),
+    loadFormSetup("bookings"),
   ]);
 
   if (!properties.ok) {

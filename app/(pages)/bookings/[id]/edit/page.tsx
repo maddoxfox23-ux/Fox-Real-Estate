@@ -3,7 +3,7 @@ import { getCurrentAccount } from "@/actions/accounts";
 import { deleteBooking, getBooking, updateBooking } from "@/actions/bookings";
 import { listProperties } from "@/actions/properties";
 import { BookingForm } from "@/components/bookings/booking-form";
-import { loadCustomFields } from "@/components/custom-fields/load-custom-fields";
+import { loadFormSetup } from "@/components/custom-fields/load-custom-fields";
 import { PageHeader } from "@/components/layout/page-header";
 import { DeleteBookingButton } from "@/components/bookings/delete-booking-button";
 import { ErrorCard } from "@/components/ui/error-card";
@@ -18,7 +18,7 @@ export default async function EditBookingPage({
     getBooking(id),
     listProperties(),
     getCurrentAccount(),
-    loadCustomFields("bookings"),
+    loadFormSetup("bookings"),
   ]);
   if (!bookingResult.ok) notFound();
   if (!properties.ok) {

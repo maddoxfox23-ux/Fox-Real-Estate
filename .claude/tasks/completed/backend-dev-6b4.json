@@ -1,0 +1,21 @@
+{
+  "agent": "backend-dev",
+  "task_id": "6b4",
+  "status": "DONE",
+  "summary": "Server actions, validation and client-safe catalog for saved list views, form layouts and menu settings.",
+  "artifacts": [
+    "actions/views.ts",
+    "lib/validations/view-types.ts",
+    "lib/validations/view-catalog.ts",
+    "lib/validations/views.ts",
+    ".claude/tasks/completed/api-contract.md"
+  ],
+  "warnings": [
+    "tsc and eslint pass; nothing was run against a database. The 6B-4 migration is not yet executed or confirmed applied.",
+    "status (properties, leases, bookings) and the booking total are locked as non-hideable although the schemas treat them as optional.",
+    "The sidebar has no Properties item, so 'properties' is not a menu key here although the database allows it.",
+    "Custom fields marked not visible cannot be list view columns.",
+    "Clearing and setting a default view are two writes; the old default is restored if the save fails, but this is not one transaction.",
+    "Frontend still needs the three audit labels in components/admin/admin-shared.tsx."
+  ]
+}

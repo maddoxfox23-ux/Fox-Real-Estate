@@ -480,3 +480,66 @@ Errors: `fieldErrors["customValues.<key>"]` (or `fieldErrors.customValues` when 
 
 ## GET /api/reports/expenses (changed)
 One extra column after "Receipt" per active, visible expense field (header = label). Money as the Amount column, choice = option label, yes/no = "Yes"/"No", empty = blank; text and headers pass the formula guard. Unchanged with no fields. 500 if the definitions cannot be loaded.
+
+# 6B-4 saved views, form layouts, menu settings
+
+Needs migration `20261221000001_phase6b4_views_forms_nav.sql`. Presentation only, never security. Client-safe (no zod): `@/lib/validations/view-types`, `@/lib/validations/view-catalog`. Zod and read parsers (server side only): `@/lib/validations/views`.
+
+## Types (`view-types`)
+- `ListEntity` = "tenants" | "leases" | "bookings" | "expenses" (no list views for properties)
+- `SavedView` = `{ id, entity: ListEntity, name, columns: string[], sort: { key, dir: "asc"|"desc" } | null, roleId: string | null, isDefault }` (`roleId` null = everyone)
+- `SavedViewInput` = `SavedView` with `id?` (omit to create). `ListViews` = `{ views: SavedView[], defaultViewId: string | null }`
+- `FormLayout` = `{ sections: { title: string, fields: string[] }[], hidden: string[] }`
+- `NavItemSetting` = `{ key: NavItemKey, label?: string, hidden: boolean }`
+- Constants: `VIEW_NAME_MAX` 60, `VIEW_COLUMNS_MAX` 20, `SECTION_TITLE_MAX` 60, `NAV_LABEL_MAX` 30
+- Custom field keys are `custom.<key>` in columns, sort, sections and hidden. The stored view `filter` is unused; page filters are unchanged.
+
+## Actions (`@/actions/views`, all `ActionResult<T>`)
+| Action | Data | Who |
+|---|---|---|
+| `getListViews(entity: ListEntity)` | `ListViews` (everyone + own role; own-role default beats everyone default; null = built-in list) | member |
+| `getEffectiveFormLayout(entity: CustomEntity)` | `FormLayout \| null` (own role, else everyone; whole layout, not merged) | member |
+| `getNavSettings()` | `NavItemSetting[] \| null` | member |
+| `listAllViews(entity)` | `SavedView[]` (every role, by name) | admin.read |
+| `getFormLayoutFor(entity, roleId \| null)` | `FormLayout \| null` (exactly that row, no fallback) | admin.read |
+| `saveView(input: SavedViewInput)` | `{ id }` | write |
+| `deleteView(id)` | `{ id }` | write |
+| `saveFormLayout(entity, roleId \| null, layout)` | `{ entity, roleId }` | write |
+| `resetFormLayout(entity, roleId \| null)` | `{ entity, roleId }` | write |
+| `saveNavSettings(items: NavItemSetting[])` | `NavItemSetting[]` (as stored) | write |
+| `resetNavSettings()` | `null` | write |
+
+Member reads always return `ok: true`; any problem gives empty / null (standard screen). Stale or unknown stored keys are dropped on every read; alwaysVisible columns are re-added.
+
+write = `assertAdmin('update')`, Zod, `requireRecentAuth()` (`"reverification_required"`, use `useReverifiedAction`). Errors: "Not signed in", "No account found", "Forbidden", "Unknown record type", "Unknown role", "View not found", "Please fix the highlighted fields" + `fieldErrors` (`name`, `columns`, `sort`, `roleId`, `isDefault`; layouts: `sections`, `hidden`, `layout`), menu: the message itself plus `fieldErrors.items`; limits (20 views per list, size) as `error`; generic.
+Saving a view with `isDefault: true` clears the previous default of the same list and audience. Revalidates `/admin` + `/<entity>` (layout); menu: `/` (layout).
+
+Save rules: columns 1-20 unique, from the catalog or active AND visible custom fields, must include the alwaysVisible column. Sort key = a sortable column or such a custom field. Layout sections: active custom fields only, each in one section, max 20 sections, title may be "". Hidden: non-required standard fields and non-required active custom fields. Menu: unique keys; dashboard and account never hidden; blank or standard label is dropped.
+
+## LIST_COLUMNS (`key,label,sortable,alwaysVisible`; array order = built-in default)
+All sortable except `receipt`. The Actions/Edit column is not in the catalog and stays last.
+| Entity | key (alwaysVisible *) -> row value |
+|---|---|
+| tenants | name* `full_name`, email, phone |
+| leases | property* `property.name`, tenant `tenant.full_name`, rent `monthly_rent_cents`, status (badge + overdue), paid_due `balance.paidThisMonthCents` / `rentDueThisMonthCents` (sort by paid), outstanding `balance.outstandingCents` |
+| bookings | guest* `guest_name` (detail link), property `property.name`, check_in, check_out, nights, total `total_cents`, paid `paidCents`, balance_due `balanceDueCents`, status |
+| expenses | date* `expense_date`, vendor, category `category.name`, property `property?.name` ("Portfolio-wide"), amount `amount_cents`, receipt `receiptFileName` |
+
+UI notes: sorting is done on the returned rows (list actions unchanged); `sort: null` keeps today's order. Custom column values come from each row's raw `custom_values`, labels from `listCustomFieldDefs`. The expenses total footer uses hard-coded colSpans: compute them from the shown columns (handle `amount` hidden).
+
+## FORM_FIELDS (`key,label,required`; required = cannot be hidden)
+| Entity | Required (locked) | Hideable |
+|---|---|---|
+| properties | name, property_type, status, address_line1, city, state, postal_code | address_line2, country, purchase_price, current_value, notes |
+| tenants | full_name | email, phone, notes |
+| leases | property_id, primary_tenant_id, start_date, status, monthly_rent, due_day | end_date, security_deposit, notes |
+| bookings | property_id, guest_name, check_in, check_out, nightly_rate, total, status | guest_email, guest_phone, guest_count, notes |
+| expenses | property_id, category_id, amount, expense_date | vendor, notes |
+
+UI notes: hide by not rendering only; keep `defaultValues` and do not use `shouldUnregister`, so stored values survive an edit. A hidden custom field is not rendered, validated or sent. Always show required fields. Custom fields not in any section go in "Additional details" (definition order); skip empty sections; an empty section title can fall back to "Additional details". The expense receipt and new-category inputs are not configurable.
+
+## NAV_ITEMS (`key,label,canHide`; route `/<key>`)
+dashboard (no), tenants, leases, bookings, expenses, reports, account (no). Others yes. No "properties" item (not in today's sidebar); Admin link not configurable. Render stored items in stored order (hidden ones omitted, `label` overrides); insert any item missing from the list after its predecessor in `NAV_ITEMS`.
+
+## Audit
+The server audit filter accepts any table name (no change). UI: add `saved_views` ("Saved views"), `form_layouts` ("Form layouts"), `nav_settings` ("Menu settings") to `components/admin/admin-shared.tsx`.

@@ -41,6 +41,8 @@ type AppNavProps = {
   switchAccountAction?: ComponentProps<typeof AccountSwitcher>["action"];
   /** Decided on the server; only controls whether the link is shown. The admin pages re-check access. */
   showAdminLink?: boolean;
+  /** The account's menu settings, already ordered and without hidden items. Absent = the standard menu. */
+  items?: { href: string; label: string }[];
 };
 
 function AdminLink({ onNavigate, className }: { onNavigate?: () => void; className?: string }) {
@@ -59,10 +61,18 @@ function AdminLink({ onNavigate, className }: { onNavigate?: () => void; classNa
   );
 }
 
-function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
+function NavLinks({
+  links,
+  pathname,
+  onNavigate,
+}: {
+  links: typeof LINKS;
+  pathname: string;
+  onNavigate?: () => void;
+}) {
   return (
     <ul className="grid gap-1">
-      {LINKS.map((link) => {
+      {links.map((link) => {
         const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
         const Icon = link.icon;
         return (
@@ -88,7 +98,18 @@ function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () 
   );
 }
 
-export function AppNav({ accounts = [], switchAccountAction, showAdminLink = false }: AppNavProps) {
+export function AppNav({
+  accounts = [],
+  switchAccountAction,
+  showAdminLink = false,
+  items,
+}: AppNavProps) {
+  const links = items
+    ? items.flatMap((item) => {
+        const link = LINKS.find((l) => l.href === item.href);
+        return link ? [{ ...link, label: item.label }] : [];
+      })
+    : LINKS;
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -130,7 +151,7 @@ export function AppNav({ accounts = [], switchAccountAction, showAdminLink = fal
           </Link>
         </div>
         <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-2">
-          <NavLinks pathname={pathname} />
+          <NavLinks links={links} pathname={pathname} />
         </nav>
         {showAdminLink ? (
           <div className="border-t px-3 py-2">
@@ -186,7 +207,7 @@ export function AppNav({ accounts = [], switchAccountAction, showAdminLink = fal
           {open ? (
             <>
               <nav aria-label="Main">
-                <NavLinks pathname={pathname} onNavigate={() => setOpen(false)} />
+                <NavLinks links={links} pathname={pathname} onNavigate={() => setOpen(false)} />
               </nav>
               {showAdminLink ? (
                 <div className="mt-2 border-t pt-2">

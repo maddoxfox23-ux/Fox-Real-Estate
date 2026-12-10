@@ -17,6 +17,7 @@ import {
 } from "@/lib/validations/tenant";
 import { CustomFieldsSection, useCustomFields } from "@/components/custom-fields/custom-fields-section";
 import type { CustomFieldSetup } from "@/components/custom-fields/load-custom-fields";
+import { useHiddenFields } from "@/components/views/use-hidden-fields";
 import type { CustomValues, WithCustomValues } from "@/lib/validations/custom-fields-types";
 import type { ActionResult } from "@/lib/validations/result";
 import type { Tables } from "@/src/types/supabase";
@@ -56,6 +57,7 @@ export function TenantForm({ action, tenant, customFields }: TenantFormProps) {
   });
 
   const custom = useCustomFields(customFields, tenant?.customValues, Boolean(tenant));
+  const show = useHiddenFields(customFields?.layout);
 
   const fieldError = (name: FieldPath<TenantFormInput>): string | undefined => {
     const message = errors[name]?.message;
@@ -101,19 +103,25 @@ export function TenantForm({ action, tenant, customFields }: TenantFormProps) {
         <FormField id="full_name" label="Full name" required error={fieldError("full_name")}>
           <Input {...register("full_name")} {...inputProps("full_name")} autoComplete="off" />
         </FormField>
-        <FormField id="email" label="Email (optional)" error={fieldError("email")}>
-          <Input {...register("email")} {...inputProps("email")} type="email" autoComplete="off" />
-        </FormField>
-        <FormField id="phone" label="Phone (optional)" error={fieldError("phone")}>
-          <Input {...register("phone")} {...inputProps("phone")} type="tel" autoComplete="off" />
-        </FormField>
-        <FormField id="notes" label="Notes (optional)" error={fieldError("notes")}>
-          <Textarea
-            {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
-            {...inputProps("notes")}
-            rows={4}
-          />
-        </FormField>
+        {show("email", errors.email) ? (
+          <FormField id="email" label="Email (optional)" error={fieldError("email")}>
+            <Input {...register("email")} {...inputProps("email")} type="email" autoComplete="off" />
+          </FormField>
+        ) : null}
+        {show("phone", errors.phone) ? (
+          <FormField id="phone" label="Phone (optional)" error={fieldError("phone")}>
+            <Input {...register("phone")} {...inputProps("phone")} type="tel" autoComplete="off" />
+          </FormField>
+        ) : null}
+        {show("notes", errors.notes) ? (
+          <FormField id="notes" label="Notes (optional)" error={fieldError("notes")}>
+            <Textarea
+              {...register("notes", { setValueAs: (v: string | null) => v ?? "" })}
+              {...inputProps("notes")}
+              rows={4}
+            />
+          </FormField>
+        ) : null}
       </FormSection>
 
       <CustomFieldsSection fields={custom} />

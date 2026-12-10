@@ -3,31 +3,60 @@ import { listExpenseCategories } from "@/actions/expense-categories";
 import { listExpenses } from "@/actions/expenses";
 import { listProperties } from "@/actions/properties";
 import { ExpenseFilters } from "@/components/expenses/expense-filters";
+import { applyView, HeaderCells, RowCells, type Column } from "@/components/views/list-columns";
+import { loadListView } from "@/components/views/load-list-view";
+import { ViewSwitcher } from "@/components/views/view-switcher";
 import { buttonVariants } from "@/components/ui/button";
 import {
   EmptyState,
   ROW_LINK,
   TABLE,
-  TD,
   TD_ACTIONS,
   TD_NUM,
   TFOOT,
   TH,
   THEAD,
-  TH_NUM,
   TR,
   TableWrap,
 } from "@/components/layout/data-table";
 import { PageHeader } from "@/components/layout/page-header";
 import { ErrorCard } from "@/components/ui/error-card";
 import { formatCents, formatDate } from "@/lib/format";
-import { parseExpenseFilters } from "@/lib/validations/expense";
+import { parseExpenseFilters, type ExpenseListItem } from "@/lib/validations/expense";
 
 type SearchParams = {
   property?: string | string[];
   category?: string | string[];
   from?: string | string[];
   to?: string | string[];
+  view?: string | string[];
+};
+
+const COLUMNS: Record<string, Column<ExpenseListItem>> = {
+  date: { nowrap: true, render: (e) => formatDate(e.expense_date), sort: (e) => e.expense_date },
+  vendor: { render: (e) => e.vendor ?? "—", sort: (e) => e.vendor },
+  category: { render: (e) => e.category.name, sort: (e) => e.category.name },
+  property: {
+    render: (e) => (e.property ? e.property.name : "Portfolio-wide"),
+    sort: (e) => (e.property ? e.property.name : "Portfolio-wide"),
+  },
+  amount: { numeric: true, render: (e) => formatCents(e.amount_cents), sort: (e) => e.amount_cents },
+  receipt: {
+    render: (e) =>
+      e.receiptFileName ? (
+        <a
+          href={`/api/expenses/${e.id}/receipt`}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Receipt ${e.receiptFileName} (opens in a new tab)`}
+          className={ROW_LINK}
+        >
+          Receipt
+        </a>
+      ) : (
+        <span className="text-muted-foreground">None</span>
+      ),
+  },
 };
 
 function first(value: string | string[] | undefined): string | undefined {
@@ -47,7 +76,7 @@ export default async function ExpensesPage({
     to: first(raw.to),
   });
 
-  const [expenses, properties, categories] = await Promise.all([
+  const [expenses, properties, categories, saved] = await Promise.all([
     listExpenses({
       property: filters.property,
       category: filters.category,
@@ -56,6 +85,7 @@ export default async function ExpensesPage({
     }),
     listProperties(),
     listExpenseCategories({ includeArchived: true }),
+    loadListView("expenses", raw.view),
   ]);
 
   const exportParams = new URLSearchParams();
@@ -66,6 +96,12 @@ export default async function ExpensesPage({
   const exportQuery = exportParams.toString();
   const exportHref = exportQuery ? `/api/reports/expenses?${exportQuery}` : "/api/reports/expenses";
   const filtered = exportQuery !== "";
+
+  const { columns, rows } = applyView("expenses", COLUMNS, saved, expenses.ok ? expenses.data : []);
+  const total = rows.reduce((sum, e) => sum + e.amount_cents, 0);
+  const countLabel = `${rows.length} expense${rows.length === 1 ? "" : "s"}, total`;
+  // The total sits under Amount. If Amount is hidden or first, it joins the label instead.
+  const amountAt = columns.findIndex((c) => c.key === "amount");
 
   return (
     <div className="grid gap-6">
@@ -95,6 +131,7 @@ export default async function ExpensesPage({
             name: c.archived ? `${c.name} (archived)` : c.name,
           }))}
           values={filters}
+          viewParam={first(raw.view)}
         />
       ) : (
         <ErrorCard
@@ -102,6 +139,8 @@ export default async function ExpensesPage({
           message={!properties.ok ? properties.error : !categories.ok ? categories.error : ""}
         />
       )}
+
+      <ViewSwitcher path="/expenses" keep={Object.fromEntries(exportParams)} saved={saved} />
 
       {!expenses.ok ? (
         <ErrorCard title="We couldn't load your expenses" message={expenses.error} />
@@ -122,42 +161,16 @@ export default async function ExpensesPage({
             <caption className="sr-only">Expenses</caption>
             <thead className={THEAD}>
               <tr>
-                <th scope="col" className={TH}>Date</th>
-                <th scope="col" className={TH}>Vendor</th>
-                <th scope="col" className={TH}>Category</th>
-                <th scope="col" className={TH}>Property</th>
-                <th scope="col" className={TH_NUM}>Amount</th>
-                <th scope="col" className={TH}>Receipt</th>
+                <HeaderCells columns={columns} />
                 <th scope="col" className={TH}>
                   <span className="sr-only">Actions</span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              {expenses.data.map((expense) => (
+              {rows.map((expense) => (
                 <tr key={expense.id} className={TR}>
-                  <td className={`${TD} whitespace-nowrap`}>{formatDate(expense.expense_date)}</td>
-                  <td className={TD}>{expense.vendor ?? "—"}</td>
-                  <td className={TD}>{expense.category.name}</td>
-                  <td className={TD}>
-                    {expense.property ? expense.property.name : "Portfolio-wide"}
-                  </td>
-                  <td className={TD_NUM}>{formatCents(expense.amount_cents)}</td>
-                  <td className={TD}>
-                    {expense.receiptFileName ? (
-                      <a
-                        href={`/api/expenses/${expense.id}/receipt`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Receipt ${expense.receiptFileName} (opens in a new tab)`}
-                        className={ROW_LINK}
-                      >
-                        Receipt
-                      </a>
-                    ) : (
-                      <span className="text-muted-foreground">None</span>
-                    )}
-                  </td>
+                  <RowCells columns={columns} row={expense} />
                   <td className={TD_ACTIONS}>
                     <Link
                       href={`/expenses/${expense.id}/edit`}
@@ -172,13 +185,19 @@ export default async function ExpensesPage({
             </tbody>
             <tfoot className={TFOOT}>
               <tr>
-                <th scope="row" colSpan={4} className="px-4 py-2.5 text-left">
-                  {expenses.data.length} expense{expenses.data.length === 1 ? "" : "s"}, total
-                </th>
-                <td className={TD_NUM}>
-                  {formatCents(expenses.data.reduce((sum, e) => sum + e.amount_cents, 0))}
-                </td>
-                <td colSpan={2} />
+                {amountAt > 0 ? (
+                  <>
+                    <th scope="row" colSpan={amountAt} className="px-4 py-2.5 text-left">
+                      {countLabel}
+                    </th>
+                    <td className={TD_NUM}>{formatCents(total)}</td>
+                    <td colSpan={columns.length - amountAt} />
+                  </>
+                ) : (
+                  <th scope="row" colSpan={columns.length + 1} className="px-4 py-2.5 text-left">
+                    {countLabel} {formatCents(total)}
+                  </th>
+                )}
               </tr>
             </tfoot>
           </table>

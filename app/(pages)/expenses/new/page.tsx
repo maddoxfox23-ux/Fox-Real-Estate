@@ -1,7 +1,7 @@
 import { createExpenseCategory, listExpenseCategories } from "@/actions/expense-categories";
 import { createExpense, uploadReceipt } from "@/actions/expenses";
 import { listProperties } from "@/actions/properties";
-import { loadCustomFields } from "@/components/custom-fields/load-custom-fields";
+import { loadFormSetup } from "@/components/custom-fields/load-custom-fields";
 import { PageHeader } from "@/components/layout/page-header";
 import { ExpenseForm } from "@/components/expenses/expense-form";
 import { ErrorCard } from "@/components/ui/error-card";
@@ -17,7 +17,7 @@ export default async function NewExpensePage({
   const [properties, categories, customFields] = await Promise.all([
     listProperties(),
     listExpenseCategories(),
-    loadCustomFields("expenses"),
+    loadFormSetup("expenses"),
   ]);
 
   if (!properties.ok) {

@@ -1,13 +1,17 @@
 import { unstable_rethrow } from "next/navigation";
 import { listCustomFieldDefs } from "@/actions/custom-fields";
+import { getEffectiveFormLayout } from "@/actions/views";
 import { assertAdmin } from "@/lib/auth/require-admin";
 import type { CustomEntity, CustomFieldDef } from "@/lib/validations/custom-fields-types";
+import type { FormLayout } from "@/lib/validations/view-types";
 
 /** Server-only helper for pages. Never import from a "use client" file (types are fine). */
 export type CustomFieldSetup = {
   defs: CustomFieldDef[];
   /** Admins may change read-only fields; everyone else sees them locked. */
   canEditReadOnly: boolean;
+  /** Only set for add/edit forms. null or absent = the standard form. */
+  layout?: FormLayout | null;
 };
 
 /**
@@ -29,4 +33,21 @@ export async function loadCustomFields(entity: CustomEntity): Promise<CustomFiel
     console.error("[components/custom-fields/load]", error);
     return { defs: [], canEditReadOnly: false };
   }
+}
+
+async function loadLayout(entity: CustomEntity): Promise<FormLayout | null> {
+  try {
+    const result = await getEffectiveFormLayout(entity);
+    return result.ok ? result.data : null;
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("[components/custom-fields/load:layout]", error);
+    return null;
+  }
+}
+
+/** For add/edit forms: the custom fields plus the form layout that applies to this user. */
+export async function loadFormSetup(entity: CustomEntity): Promise<CustomFieldSetup> {
+  const [setup, layout] = await Promise.all([loadCustomFields(entity), loadLayout(entity)]);
+  return { ...setup, layout };
 }

@@ -1,0 +1,94 @@
+{
+  "agent": "database-dev",
+  "phase": "6B-4",
+  "task_id": "6b4",
+  "status": "DONE",
+  "summary": "Per-account saved list views, form layouts and menu settings with strict database validation, written as one idempotent migration with 108 pgTAP assertions. SQL and pgTAP are NOT EXECUTED (no Docker on this PC); only the TypeScript check was run (clean).",
+  "artifacts": [
+    "supabase/migrations/20261221000001_phase6b4_views_forms_nav.sql",
+    "supabase/tests/12_views_forms_nav.test.sql",
+    "supabase/debug/12_views_forms_nav.debug.sql (git-ignored, like the other debug copies)",
+    "src/types/supabase.ts (hand-updated)",
+    ".claude/tasks/completed/database-dev-6b4.json"
+  ],
+  "tables": {
+    "public.saved_views": "id uuid pk; account_id (fk accounts, cascade); entity text in (properties, tenants, leases, bookings, expenses); name 1-60 (trimmed, unique per account+entity ignoring case); columns jsonb not null; sort jsonb null; filter jsonb not null default {}; role_id uuid null (null = everyone; composite fk (role_id, account_id) -> account_roles, on delete cascade); is_default boolean default false; updated_by text; updated_at timestamptz. Partial unique indexes: one default per (account, entity) for everyone and per (account, entity, role). Max 20 per account+entity. entity, account_id and id are immutable.",
+    "public.form_layouts": "id uuid pk; account_id; entity (same list); role_id uuid null (same composite fk, cascade); layout jsonb not null; updated_by; updated_at. unique nulls not distinct (account_id, entity, role_id), so upsert with onConflict 'account_id,entity,role_id' works for the everyone layout too.",
+    "public.nav_settings": "account_id uuid pk (fk accounts, cascade); id uuid generated from account_id (exists only so the existing audit function records the row; never send it); items jsonb not null; updated_by; updated_at."
+  },
+  "jsonb_shapes": {
+    "key_pattern": "^(custom\\.)?[a-z][a-z0-9_]{0,40}$ ('custom.<key>' = custom field)",
+    "saved_views.columns": "array of 1-20 different keys, in display order",
+    "saved_views.sort": "null, or exactly {\"key\": <key>, \"dir\": \"asc\"|\"desc\"}",
+    "saved_views.filter": "object, max 2048 bytes; keys match the key pattern; each value is a string, number, boolean, null, or a list of those (no nesting). {} = no filter.",
+    "form_layouts.layout": "exactly {\"sections\": [{\"title\": string 0-60, \"fields\": [key]}], \"hidden\": [key]}, max 8192 bytes. Both top-level keys required. A field may be in only one section; no duplicates inside a list. A key may be in a section and in hidden (hidden wins, position is remembered).",
+    "nav_settings.items": "ordered array of {\"key\": dashboard|properties|tenants|leases|bookings|expenses|reports|account, \"hidden\": boolean (required), \"label\"?: 1-30 chars, not blank; omit rather than send null}, no other keys, each key once, max 4096 bytes. dashboard and account can never be hidden. 'admin' is not a valid key."
+  },
+  "access_rules": {
+    "read": "saved_views and form_layouts: members get rows with role_id null plus rows for their own role; holders of admin.read or admin.update get all rows of the account. nav_settings: every member.",
+    "write": "INSERT/UPDATE/DELETE need admin.update (private.permitted_account_ids), for all three. Admins may delete (reset to standard).",
+    "platform_admin": "no special access (same as feature_flags and custom_field_defs)",
+    "audit": "existing private.audit_row, unchanged. entity = table name; record_id = row id (nav_settings: account id). No-op updates keep the old stamps and are not audited."
+  },
+  "new_private_functions": [
+    "private.user_role_ids() returns setof uuid (definer; execute granted to authenticated; used by the read policies)",
+    "private.is_view_key_list(jsonb) returns boolean (internal)",
+    "private.saved_views_guard(), private.form_layouts_guard(), private.nav_settings_guard() (trigger functions, internal)"
+  ],
+  "role_deletion_decision": "CASCADE. Views and layouts made for a deleted role are deleted with it (audited). SET NULL would silently show a role-only view to everyone and could collide with the existing everyone layout, default or name, which would block the role deletion. Roles that still have members cannot be deleted anyway (unchanged AR004).",
+  "error_codes": {
+    "note": "message = snake_case name, DETAIL = friendly sentence safe to show. Map by SQLSTATE.",
+    "VW001": "invalid_name",
+    "VW002": "invalid_columns",
+    "VW003": "invalid_sort",
+    "VW004": "invalid_filter",
+    "VW005": "role_not_in_account",
+    "VW006": "name_already_used",
+    "VW007": "default_already_set",
+    "VW008": "too_many_views",
+    "VW009": "identity_fixed (id, account_id, entity cannot change)",
+    "VW010": "invalid_layout",
+    "VW011": "invalid_nav_items",
+    "VW012": "nav_item_cannot_be_hidden",
+    "VW013": "settings_too_large",
+    "42501": "not allowed",
+    "23514": "unknown entity",
+    "23505": "a second form layout for the same account+entity+role (plain insert), or a rare concurrent write caught by a unique index"
+  },
+  "backend_notes": [
+    "Use the user-JWT client for all reads and writes; check has_permission(account,'admin','update') in the action for a friendly 403.",
+    "Admins receive EVERY role's rows. When applying a view or layout on a normal page, filter to role_id null or the caller's own role_id (read it from accounts_memberships for the signed-in user). Precedence: role-specific beats everyone (for views: role default, else everyone default, else the built-in list).",
+    "Changing the default: first update the old default to is_default=false, then set the new one (otherwise VW007).",
+    "Upsert is fine for form_layouts (onConflict 'account_id,entity,role_id') and nav_settings (onConflict 'account_id'). Update views by id.",
+    "Never send updated_by, updated_at or nav_settings.id.",
+    "The database does not check that a key names a real column or custom field. The server must validate keys against an allow-list per entity (plus active custom fields), and ignore unknown or archived keys when reading. Never pass a stored key straight into a select, order or filter without that allow-list. A view must never include a column the role cannot read (6B-4 gate).",
+    "Hiding is presentation only, NOT security. A layout must never hide a required field: the app always shows required built-in and required custom fields (a hidden required custom field would make saving fail with CF006).",
+    "Menu: items missing from the list are shown in their standard place. The Admin link is not configurable. Routes stay protected by RLS and permissions.",
+    "If the audit viewer has a fixed list of entities, add saved_views, form_layouts and nav_settings.",
+    "Types: ViewEntity, SavedViewColumns, SavedViewSort, SavedViewFilter, FormLayout, NavItem, NavItemKey, ViewSettingsErrorCode are exported from src/types/supabase.ts; the jsonb columns are Json."
+  ],
+  "what_the_owner_must_paste": [
+    "1. Paste supabase/migrations/20261221000001_phase6b4_views_forms_nav.sql into the Supabase SQL Editor and run it once (safe to re-run). The 6B-1, 6B-2, gate-fix and 6B-3 migrations must already be applied.",
+    "2. Then paste supabase/debug/12_views_forms_nav.debug.sql and run it: it prints only failing rows (empty result = pass) and rolls everything back."
+  ],
+  "revert": "drop table public.saved_views, public.form_layouts, public.nav_settings; drop function private.saved_views_guard(), private.form_layouts_guard(), private.nav_settings_guard(), private.is_view_key_list(jsonb), private.user_role_ids(); This deletes all views, layouts and menu settings; audit rows stay.",
+  "limits": {
+    "views_per_entity_per_account": 20,
+    "columns_per_view": "1-20",
+    "view_name_chars": "1-60",
+    "filter_bytes": 2048,
+    "layout_bytes": 8192,
+    "section_title_chars": 60,
+    "nav_bytes": 4096,
+    "nav_label_chars": 30,
+    "layouts": "one per account+entity+role",
+    "note": "byte limits apply to Postgres JSON text, slightly longer than JSON.stringify"
+  },
+  "existing_behavior": "No existing table, policy, trigger or function is changed. The only new effect on existing data: deleting a role also deletes that role's saved views and form layouts. Business rules (field_rules) were not built.",
+  "warnings": [
+    "NOT EXECUTED: the supabase CLI is installed but Docker is not, so db reset, test db and type generation could not run. Migration and pgTAP were checked by reading only.",
+    "unique nulls not distinct needs Postgres 15 or newer (local config says 17; the hosted project is assumed to be 15+).",
+    "src/types/supabase.ts is hand-updated.",
+    "View names are treated as unique ignoring upper/lower case, and filter values were limited to plain values and lists; both are interpretations of the brief."
+  ]
+}
