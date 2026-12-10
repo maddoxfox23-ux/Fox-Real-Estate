@@ -1,5 +1,6 @@
 ﻿import Link from "next/link";
 import { notFound } from "next/navigation";
+import { getBillingOverview } from "@/actions/billing";
 import {
   deleteListingPhoto,
   getListing,
@@ -9,11 +10,13 @@ import {
   updateListingPhoto,
   uploadListingPhoto,
 } from "@/actions/listings";
+import { UpgradeCard } from "@/components/billing/upgrade-card";
 import { PageHeader } from "@/components/layout/page-header";
 import { ListingForm } from "@/components/listing/listing-form";
 import { PhotoManager } from "@/components/listing/photo-manager";
 import { PublishPanel } from "@/components/listing/publish-panel";
 import { buttonVariants } from "@/components/ui/button";
+import { planHasFeature } from "@/lib/validations/billing";
 
 export default async function ListingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -35,6 +38,10 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
       </div>
     );
   }
+
+  const billing = await getBillingOverview();
+  // Unknown plan counts as locked. A published listing keeps its panel so it can be unpublished.
+  const canPublish = billing.ok && planHasFeature(billing.data.plan, "listings");
 
   return (
     <div className="grid gap-6">
@@ -62,19 +69,28 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
         </Link>{" "}
         page.
       </p>
-      <PublishPanel
-        propertyId={id}
-        isPublished={listing.isPublished}
-        slug={listing.slug ?? ""}
-        title={listing.title ?? ""}
-        description={listing.description ?? ""}
-        nightlyRate={listing.nightlyRate}
-        maxGuests={listing.maxGuests ?? 0}
-        checkInTime={listing.checkInTime}
-        checkOutTime={listing.checkOutTime}
-        photoCount={listing.photos.length}
-        setPublished={setPublished}
-      />
+      {!canPublish && !listing.isPublished ? (
+        <div className="max-w-2xl">
+          <UpgradeCard
+            title="Publishing needs an upgrade"
+            message="Public listings and direct booking need the Pro or Portfolio plan. You can still prepare the details and photos below."
+          />
+        </div>
+      ) : (
+        <PublishPanel
+          propertyId={id}
+          isPublished={listing.isPublished}
+          slug={listing.slug ?? ""}
+          title={listing.title ?? ""}
+          description={listing.description ?? ""}
+          nightlyRate={listing.nightlyRate}
+          maxGuests={listing.maxGuests ?? 0}
+          checkInTime={listing.checkInTime}
+          checkOutTime={listing.checkOutTime}
+          photoCount={listing.photos.length}
+          setPublished={setPublished}
+        />
+      )}
       <ListingForm
         propertyName={listing.propertyName}
         details={{

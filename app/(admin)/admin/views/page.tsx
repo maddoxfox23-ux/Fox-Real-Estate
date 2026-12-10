@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { listRoles } from "@/actions/admin";
+import { getBillingOverview } from "@/actions/billing";
 import { listCustomFieldDefs } from "@/actions/custom-fields";
 import {
   deleteView,
@@ -17,11 +18,13 @@ import { ReadOnlyNotice } from "@/components/admin/admin-shared";
 import { FormLayoutEditor } from "@/components/admin/form-layout-editor";
 import { ListViewsManager } from "@/components/admin/list-views-manager";
 import { MenuEditor } from "@/components/admin/menu-editor";
+import { UpgradeCard } from "@/components/billing/upgrade-card";
 import { PageHeader } from "@/components/layout/page-header";
 import { orderNavItems } from "@/components/nav/nav-order";
 import { ErrorCard } from "@/components/ui/error-card";
 import { requireAdmin } from "@/lib/auth/require-admin";
 import { cn } from "@/lib/utils";
+import { planHasFeature } from "@/lib/validations/billing";
 import type { CustomEntity } from "@/lib/validations/custom-fields-types";
 import { FORM_FIELDS, LIST_COLUMNS } from "@/lib/validations/view-catalog";
 import type { ListEntity } from "@/lib/validations/view-types";
@@ -143,14 +146,23 @@ async function FormsTab({
   const roles = await listRoles();
   if (!roles.ok) return <ErrorCard title="We couldn't load the roles" message={roles.error} />;
   const roleId = roles.data.find((r) => r.id === role)?.id ?? null;
-  const [layout, defs] = await Promise.all([
+  const [layout, defs, billing] = await Promise.all([
     getFormLayoutFor(entity.value, roleId),
     listCustomFieldDefs(entity.value),
+    getBillingOverview(),
   ]);
+  // Unknown plan counts as locked.
+  const planLocked = !(billing.ok && planHasFeature(billing.data.plan, "formLayouts"));
   const href = (t: string, r: string) => `/admin/views?tab=forms&type=${t}&role=${r}`;
 
   return (
     <>
+      {planLocked ? (
+        <UpgradeCard
+          title="Form layouts"
+          message="Changing form layouts needs the Portfolio plan. A layout you already saved keeps applying, and you can still reset it to standard."
+        />
+      ) : null}
       <Pills
         label="Record type"
         active={entity.value}
@@ -173,6 +185,8 @@ async function FormsTab({
           title="We couldn't load this form layout"
           message={!layout.ok ? layout.error : !defs.ok ? defs.error : ""}
         />
+      ) : planLocked && !layout.data ? (
+        <p className="text-sm text-muted-foreground">No saved layout for this choice.</p>
       ) : (
         <FormLayoutEditor
           key={`${entity.value}-${roleId ?? "everyone"}`}
@@ -188,6 +202,7 @@ async function FormsTab({
               required: d.required,
             }))}
           canUpdate={canUpdate}
+          planLocked={planLocked}
           saveAction={saveFormLayout}
           resetAction={resetFormLayout}
         />

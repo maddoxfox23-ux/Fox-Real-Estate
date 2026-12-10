@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { createRole, listRoles } from "@/actions/admin";
+import { getBillingOverview } from "@/actions/billing";
 import { ReadOnlyNotice } from "@/components/admin/admin-shared";
 import { CreateRoleDialog } from "@/components/admin/create-role-dialog";
+import { UpgradeCard } from "@/components/billing/upgrade-card";
 import {
   EmptyState,
   ROW_LINK,
@@ -19,12 +21,15 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { ErrorCard } from "@/components/ui/error-card";
 import { requireAdmin } from "@/lib/auth/require-admin";
+import { planHasFeature } from "@/lib/validations/billing";
 
 export const metadata: Metadata = { title: "Roles & permissions" };
 
 export default async function AdminRolesPage() {
   const access = await requireAdmin();
-  const roles = await listRoles();
+  const [roles, billing] = await Promise.all([listRoles(), getBillingOverview()]);
+  // Unknown plan counts as locked.
+  const canCustomise = billing.ok && planHasFeature(billing.data.plan, "customRoles");
 
   return (
     <div className="grid gap-6">
@@ -32,7 +37,7 @@ export default async function AdminRolesPage() {
         title="Roles & permissions"
         description="A role decides what a member can see and change. Give each member the role that fits their job."
         actions={
-          roles.ok ? (
+          roles.ok && canCustomise ? (
             <CreateRoleDialog
               roles={roles.data.map((r) => ({ id: r.id, name: r.name }))}
               disabled={!access.canUpdate}
@@ -44,10 +49,17 @@ export default async function AdminRolesPage() {
 
       {!access.canUpdate ? <ReadOnlyNotice /> : null}
 
+      {canCustomise ? null : (
+        <UpgradeCard
+          title="Custom roles"
+          message="Creating and editing your own roles needs the Portfolio plan. Built-in roles can still be viewed and given to members."
+        />
+      )}
+
       {!roles.ok ? (
         <ErrorCard title="We couldn't load the roles" message={roles.error} />
       ) : roles.data.length === 0 ? (
-        <EmptyState title="No roles yet" description="Create a role to start giving members access." />
+        <EmptyState title="No roles yet" description="There are no roles to show." />
       ) : (
         <TableWrap>
           <table className={`${TABLE} min-w-[640px]`}>

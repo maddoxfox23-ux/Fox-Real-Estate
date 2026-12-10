@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { getBillingOverview } from "@/actions/billing";
 import {
   archiveCustomField,
   createCustomField,
@@ -10,9 +11,11 @@ import {
 } from "@/actions/custom-fields";
 import { ReadOnlyNotice } from "@/components/admin/admin-shared";
 import { CustomFieldsManager } from "@/components/admin/custom-fields-manager";
+import { UpgradeCard } from "@/components/billing/upgrade-card";
 import { PageHeader } from "@/components/layout/page-header";
 import { ErrorCard } from "@/components/ui/error-card";
 import { requireAdmin } from "@/lib/auth/require-admin";
+import { planHasFeature } from "@/lib/validations/billing";
 import type { CustomEntity } from "@/lib/validations/custom-fields-types";
 import { cn } from "@/lib/utils";
 
@@ -34,7 +37,12 @@ export default async function AdminFieldsPage({
   const access = await requireAdmin();
   const { type } = await searchParams;
   const tab = TABS.find((t) => t.value === type) ?? TABS[0];
-  const defs = await listCustomFieldDefs(tab.value, true);
+  const [defs, billing] = await Promise.all([
+    listCustomFieldDefs(tab.value, true),
+    getBillingOverview(),
+  ]);
+  // Unknown plan counts as locked.
+  const planLocked = !(billing.ok && planHasFeature(billing.data.plan, "customFields"));
 
   return (
     <div className="grid gap-6">
@@ -44,6 +52,13 @@ export default async function AdminFieldsPage({
       />
 
       {!access.canUpdate ? <ReadOnlyNotice /> : null}
+
+      {planLocked ? (
+        <UpgradeCard
+          title="Custom fields"
+          message="Adding and editing custom fields needs the Portfolio plan. Fields you already have keep working on your forms, and you can still archive them."
+        />
+      ) : null}
 
       <nav aria-label="Record type">
         <ul className="flex gap-1 overflow-x-auto border-b">
@@ -66,15 +81,17 @@ export default async function AdminFieldsPage({
         </ul>
       </nav>
 
-      <ul className="grid list-disc gap-1 pl-5 text-sm text-muted-foreground">
-        <li>Required fields must be filled in when someone adds a new record. Older records are not affected.</li>
-        <li>Hidden fields do not appear on screens, but their values are kept. Hiding is not a security lock.</li>
-        <li>Read-only fields can only be changed by an account admin.</li>
-        <li>Fields are never deleted. Archive one to retire it; you can restore it later.</li>
-        <li>Do not store passwords, door codes or other secrets here.</li>
-      </ul>
+      {planLocked ? null : (
+        <ul className="grid list-disc gap-1 pl-5 text-sm text-muted-foreground">
+          <li>Required fields must be filled in when someone adds a new record. Older records are not affected.</li>
+          <li>Hidden fields do not appear on screens, but their values are kept. Hiding is not a security lock.</li>
+          <li>Read-only fields can only be changed by an account admin.</li>
+          <li>Fields are never deleted. Archive one to retire it; you can restore it later.</li>
+          <li>Do not store passwords, door codes or other secrets here.</li>
+        </ul>
+      )}
 
-      {tab.value === "bookings" ? (
+      {tab.value === "bookings" && !planLocked ? (
         <p role="note" className="rounded-lg border border-destructive/30 bg-card px-3 py-2 text-sm">
           <span className="font-medium">Do not store guest personal data in booking fields.</span> The
           automatic guest-data cleanup does not erase what is typed into custom fields.
@@ -83,13 +100,14 @@ export default async function AdminFieldsPage({
 
       {!defs.ok ? (
         <ErrorCard title="We couldn't load the custom fields" message={defs.error} />
-      ) : (
+      ) : planLocked && defs.data.length === 0 ? null : (
         <CustomFieldsManager
           key={tab.value}
           entity={tab.value}
           recordName={tab.one}
           defs={defs.data}
           canUpdate={access.canUpdate}
+          planLocked={planLocked}
           createAction={createCustomField}
           updateAction={updateCustomField}
           archiveAction={archiveCustomField}

@@ -37,6 +37,8 @@ type Props = {
   role: RoleDetail;
   /** True when the signed-in admin may look but not change (no admin "update" permission). */
   readOnly: boolean;
+  /** A custom role on a plan without custom roles: no edits, delete only. */
+  planLocked: boolean;
   updateAction: (
     id: string,
     input: { name: string; description: string },
@@ -232,6 +234,7 @@ function PermissionMatrix({
 export function RoleEditor({
   role,
   readOnly,
+  planLocked,
   updateAction: rawUpdateAction,
   permissionsAction: rawPermissionsAction,
   deleteAction: rawDeleteAction,
@@ -242,7 +245,8 @@ export function RoleEditor({
   const router = useRouter();
   const isOwnerRole = role.isSystem && role.name.trim().toLowerCase() === "owner";
   const locked = readOnly || isOwnerRole;
-  const nameLocked = locked || role.isSystem;
+  const editLocked = locked || planLocked;
+  const nameLocked = editLocked || role.isSystem;
 
   const [saved, setSaved] = useState(() => ({
     name: role.name,
@@ -393,7 +397,7 @@ export function RoleEditor({
             rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            disabled={locked}
+            disabled={editLocked}
           />
         </FormField>
       </FormSection>
@@ -408,10 +412,10 @@ export function RoleEditor({
             to tick everything in it.
           </p>
         </div>
-        <PermissionMatrix state={perms} onChange={setPerms} disabled={locked || saving} />
+        <PermissionMatrix state={perms} onChange={setPerms} disabled={editLocked || saving} />
       </section>
 
-      {locked ? null : (
+      {editLocked ? null : (
         <div className="flex flex-wrap items-center gap-3 border-t pt-5">
           <Button type="button" onClick={save} disabled={!dirty || saving}>
             {saving ? "Saving..." : "Save changes"}

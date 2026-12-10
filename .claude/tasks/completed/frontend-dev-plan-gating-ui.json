@@ -1,0 +1,21 @@
+{
+  "agent": "frontend-dev",
+  "task_id": "plan-gating-ui",
+  "status": "DONE",
+  "summary": "Screens now show upgrade notes and hide locked editors for features the account's plan does not include; public header says Sign in.",
+  "artifacts": [
+    "app/(admin)/admin/fields/page.tsx",
+    "app/(admin)/admin/roles/page.tsx",
+    "app/(admin)/admin/roles/[id]/page.tsx",
+    "app/(admin)/admin/views/page.tsx",
+    "app/(pages)/properties/[id]/listing/page.tsx",
+    "app/(pages)/properties/[id]/guest-settings/page.tsx",
+    "app/(public)/layout.tsx",
+    "components/admin/custom-fields-manager.tsx",
+    "components/admin/role-editor.tsx",
+    "components/admin/form-layout-editor.tsx"
+  ],
+  "warnings": [
+    "Not checked in a browser; verified with tsc and lint only."
+  ]
+}

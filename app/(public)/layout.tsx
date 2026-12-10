@@ -31,7 +31,7 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
               Browse stays
             </Link>
             <Link href="/sign-in" className={buttonVariants({ variant: "outline" })}>
-              Staff sign in
+              Sign in
             </Link>
           </nav>
         </div>

@@ -32,6 +32,8 @@ type Props = {
   /** Active custom fields; keys are "custom.<key>". */
   customFields: FormFieldInfo[];
   canUpdate: boolean;
+  /** The plan lacks form layouts: the saved layout is read-only and can only be reset. */
+  planLocked: boolean;
   saveAction: (entity: CustomEntity, roleId: string | null, layout: FormLayout) => Promise<Saved>;
   resetAction: (entity: CustomEntity, roleId: string | null) => Promise<Saved>;
 };
@@ -73,7 +75,7 @@ function HideRow({
 }
 
 export function FormLayoutEditor(props: Props) {
-  const { entity, roleId, layout, standardFields, customFields, canUpdate } = props;
+  const { entity, roleId, layout, standardFields, customFields, canUpdate, planLocked } = props;
   const saveAction = useReverifiedAction(props.saveAction);
   const resetAction = useReverifiedAction(props.resetAction);
   const router = useRouter();
@@ -82,7 +84,8 @@ export function FormLayoutEditor(props: Props) {
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const disabled = !canUpdate || busy;
+  const disabled = !canUpdate || busy || planLocked;
+  const resetDisabled = !canUpdate || busy;
 
   const label = (key: string) => customFields.find((f) => f.key === key)?.label ?? key;
   const unplaced = customFields.filter((f) => !sections.some((s) => s.fields.includes(f.key)));
@@ -266,22 +269,24 @@ export function FormLayoutEditor(props: Props) {
       {error ? <FormErrorBanner message={error} /> : null}
 
       <div className="flex flex-wrap items-center gap-3 border-t pt-5">
-        <Button
-          type="button"
-          disabled={disabled}
-          onClick={() =>
-            void run(() => saveAction(entity, roleId, { sections, hidden }), "Layout saved")
-          }
-        >
-          {busy ? "Saving..." : "Save layout"}
-        </Button>
+        {planLocked ? null : (
+          <Button
+            type="button"
+            disabled={disabled}
+            onClick={() =>
+              void run(() => saveAction(entity, roleId, { sections, hidden }), "Layout saved")
+            }
+          >
+            {busy ? "Saving..." : "Save layout"}
+          </Button>
+        )}
         {confirmingReset ? (
           <>
             <span className="text-sm">Remove this saved layout?</span>
             <Button
               type="button"
               variant="destructive"
-              disabled={disabled}
+              disabled={resetDisabled}
               onClick={() => {
                 setConfirmingReset(false);
                 void run(
@@ -304,7 +309,7 @@ export function FormLayoutEditor(props: Props) {
           <Button
             type="button"
             variant="outline"
-            disabled={disabled || !layout}
+            disabled={resetDisabled || !layout}
             onClick={() => setConfirmingReset(true)}
           >
             Reset to standard

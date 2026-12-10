@@ -42,6 +42,8 @@ type Props = {
   /** Including archived ones, in display order. */
   defs: CustomFieldDef[];
   canUpdate: boolean;
+  /** The plan lacks custom fields: archiving is the only change allowed. */
+  planLocked: boolean;
   createAction: (input: CustomFieldInput) => Promise<ActionResult<unknown>>;
   updateAction: (
     id: string,
@@ -53,7 +55,7 @@ type Props = {
 };
 
 export function CustomFieldsManager(props: Props) {
-  const { entity, recordName, defs, canUpdate } = props;
+  const { entity, recordName, defs, canUpdate, planLocked } = props;
   const createAction = useReverifiedAction(props.createAction);
   const updateAction = useReverifiedAction(props.updateAction);
   const archiveAction = useReverifiedAction(props.archiveAction);
@@ -106,11 +108,13 @@ export function CustomFieldsManager(props: Props) {
 
   return (
     <div className="grid gap-4">
-      <div>
-        <Button type="button" onClick={() => setEditing("new")} disabled={!canUpdate}>
-          Add field
-        </Button>
-      </div>
+      {planLocked ? null : (
+        <div>
+          <Button type="button" onClick={() => setEditing("new")} disabled={!canUpdate}>
+            Add field
+          </Button>
+        </div>
+      )}
 
       {error ? <FormErrorBanner message={error} /> : null}
 
@@ -149,7 +153,7 @@ export function CustomFieldsManager(props: Props) {
                   <td className={TD}>{def.visible ? "Yes" : "No"}</td>
                   <td className={TD}>{def.readOnly ? "Yes" : "No"}</td>
                   <td className={TD}>
-                    {def.archived ? (
+                    {def.archived || planLocked ? (
                       "—"
                     ) : (
                       <div className="flex gap-1">
@@ -183,7 +187,7 @@ export function CustomFieldsManager(props: Props) {
                   </td>
                   <td className={TD_ACTIONS}>
                     <div className="flex justify-end gap-2">
-                      {!def.archived ? (
+                      {!def.archived && !planLocked ? (
                         <Button
                           type="button"
                           variant="outline"
@@ -195,16 +199,18 @@ export function CustomFieldsManager(props: Props) {
                           Edit
                         </Button>
                       ) : null}
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        aria-label={`${def.archived ? "Restore" : "Archive"} ${def.label}`}
-                        disabled={!canUpdate || busy}
-                        onClick={() => setConfirming(def)}
-                      >
-                        {def.archived ? "Restore" : "Archive"}
-                      </Button>
+                      {def.archived && planLocked ? null : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`${def.archived ? "Restore" : "Archive"} ${def.label}`}
+                          disabled={!canUpdate || busy}
+                          onClick={() => setConfirming(def)}
+                        >
+                          {def.archived ? "Restore" : "Archive"}
+                        </Button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -239,7 +245,9 @@ export function CustomFieldsManager(props: Props) {
             <DialogDescription>
               {confirming?.archived
                 ? "The field will appear on forms again, with any values saved before."
-                : "The field will disappear from forms and pages. Values already saved are kept, and you can restore it later."}
+                : `The field will disappear from forms and pages. Values already saved are kept, and ${
+                    planLocked ? "restoring it needs the Portfolio plan." : "you can restore it later."
+                  }`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

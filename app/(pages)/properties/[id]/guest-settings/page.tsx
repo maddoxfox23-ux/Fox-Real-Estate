@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { getBillingOverview } from "@/actions/billing";
 import { getPropertyBookingSettings, savePropertyBookingSettings } from "@/actions/booking-settings";
 import { getListing } from "@/actions/listings";
+import { UpgradeCard } from "@/components/billing/upgrade-card";
 import { GuestSettingsForm } from "@/components/booking-settings/guest-settings-form";
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { ErrorCard } from "@/components/ui/error-card";
+import { planHasFeature } from "@/lib/validations/billing";
 
 export default async function GuestSettingsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -27,6 +30,10 @@ export default async function GuestSettingsPage({ params }: { params: Promise<{ 
     );
   }
 
+  const billing = await getBillingOverview();
+  // Unknown plan counts as locked.
+  const canSchedule = billing.ok && planHasFeature(billing.data.plan, "scheduledEmails");
+
   return (
     <div className="grid gap-6">
       <PageHeader
@@ -38,6 +45,14 @@ export default async function GuestSettingsPage({ params }: { params: Promise<{ 
           </Link>
         }
       />
+      {canSchedule ? null : (
+        <div className="max-w-2xl">
+          <UpgradeCard
+            title="Automated guest emails need an upgrade"
+            message="Pre-arrival, check-in instruction and thank-you emails are only sent on the Pro or Portfolio plan. You can still save these settings; confirmation and cancellation emails and your cancellation policy work on every plan."
+          />
+        </div>
+      )}
       {settingsResult.ok ? (
         <GuestSettingsForm settings={settingsResult.data} save={savePropertyBookingSettings.bind(null, id)} />
       ) : (
