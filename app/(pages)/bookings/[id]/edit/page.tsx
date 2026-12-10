@@ -3,6 +3,7 @@ import { getCurrentAccount } from "@/actions/accounts";
 import { deleteBooking, getBooking, updateBooking } from "@/actions/bookings";
 import { listProperties } from "@/actions/properties";
 import { BookingForm } from "@/components/bookings/booking-form";
+import { loadCustomFields } from "@/components/custom-fields/load-custom-fields";
 import { PageHeader } from "@/components/layout/page-header";
 import { DeleteBookingButton } from "@/components/bookings/delete-booking-button";
 import { ErrorCard } from "@/components/ui/error-card";
@@ -13,10 +14,11 @@ export default async function EditBookingPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [bookingResult, properties, account] = await Promise.all([
+  const [bookingResult, properties, account, customFields] = await Promise.all([
     getBooking(id),
     listProperties(),
     getCurrentAccount(),
+    loadCustomFields("bookings"),
   ]);
   if (!bookingResult.ok) notFound();
   if (!properties.ok) {
@@ -54,6 +56,7 @@ export default async function EditBookingPage({
         action={updateBooking.bind(null, booking.id)}
         properties={eligible}
         booking={booking}
+        customFields={customFields}
       />
     </div>
   );

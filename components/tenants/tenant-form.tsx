@@ -15,14 +15,18 @@ import {
   type TenantFormInput,
   type TenantFormValues,
 } from "@/lib/validations/tenant";
+import { CustomFieldsSection, useCustomFields } from "@/components/custom-fields/custom-fields-section";
+import type { CustomFieldSetup } from "@/components/custom-fields/load-custom-fields";
+import type { CustomValues, WithCustomValues } from "@/lib/validations/custom-fields-types";
 import type { ActionResult } from "@/lib/validations/result";
 import type { Tables } from "@/src/types/supabase";
 
 type Tenant = Tables<"tenants">;
 
 type TenantFormProps = {
-  action: (input: TenantFormInput) => Promise<ActionResult<Tenant>>;
-  tenant?: Tenant;
+  action: (input: WithCustomValues<TenantFormInput>) => Promise<ActionResult<Tenant>>;
+  tenant?: Tenant & { customValues?: CustomValues };
+  customFields?: CustomFieldSetup;
 };
 
 const FIELD_NAMES: ReadonlyArray<FieldPath<TenantFormInput>> = [
@@ -32,7 +36,7 @@ const FIELD_NAMES: ReadonlyArray<FieldPath<TenantFormInput>> = [
   "notes",
 ];
 
-export function TenantForm({ action, tenant }: TenantFormProps) {
+export function TenantForm({ action, tenant, customFields }: TenantFormProps) {
   const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -51,6 +55,8 @@ export function TenantForm({ action, tenant }: TenantFormProps) {
     },
   });
 
+  const custom = useCustomFields(customFields, tenant?.customValues, Boolean(tenant));
+
   const fieldError = (name: FieldPath<TenantFormInput>): string | undefined => {
     const message = errors[name]?.message;
     return typeof message === "string" ? message : undefined;
@@ -64,9 +70,10 @@ export function TenantForm({ action, tenant }: TenantFormProps) {
 
   const onSubmit = async (values: TenantFormValues) => {
     setFormError(null);
-    const result = await action(values);
+    if (!custom.validate()) return;
+    const result = await action({ ...values, ...custom.payload() });
     if (!result.ok) {
-      let mapped = false;
+      let mapped = custom.applyServerErrors(result.fieldErrors);
       if (result.fieldErrors) {
         for (const [key, messages] of Object.entries(result.fieldErrors)) {
           const name = FIELD_NAMES.find((n) => n === key);
@@ -108,6 +115,8 @@ export function TenantForm({ action, tenant }: TenantFormProps) {
           />
         </FormField>
       </FormSection>
+
+      <CustomFieldsSection fields={custom} />
 
       <FormActions>
         <Button type="submit" disabled={isSubmitting}>

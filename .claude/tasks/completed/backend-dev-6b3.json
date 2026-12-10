@@ -1,0 +1,32 @@
+{
+  "agent": "backend-dev",
+  "phase": "6B-3",
+  "task_id": "6b3",
+  "status": "DONE",
+  "summary": "Custom field definition actions, server-side validation and merge of record values in the five entity actions, and custom columns in the expenses CSV export.",
+  "artifacts": [
+    "actions/custom-fields.ts",
+    "lib/validations/custom-fields-types.ts",
+    "lib/validations/custom-fields.ts",
+    "lib/supabase/custom-fields.ts",
+    "actions/properties.ts (modified)",
+    "actions/tenants.ts (modified)",
+    "actions/leases.ts (modified)",
+    "actions/bookings.ts (modified)",
+    "actions/expenses.ts (modified)",
+    "app/api/reports/expenses/route.ts (modified)",
+    ".claude/tasks/completed/api-contract.md (6B-3 section appended)",
+    ".claude/tasks/completed/backend-dev-6b3.json"
+  ],
+  "behavior_change": true,
+  "verification": "tsc --noEmit (exit 0) and eslint on actions, lib, app/api (no output), run while frontend-dev was still working. No build, no runtime or database test.",
+  "warnings": [
+    "Migration 20261220000001 must be applied before use. Without it the expenses CSV export returns 500 (it loads definitions).",
+    "Record updates merge read-then-write: two people saving the same record's custom fields at the same moment means the last save wins for the whole custom_values object.",
+    "Reorder saves one row at a time; a mid-way failure can leave a partial order (the message says to reload).",
+    "Database value errors are matched to a field by label from the DETAIL text; two fields with the same label could put the message under the wrong one.",
+    "Guest anonymization does not clear bookings.custom_values (see database-dev-6b3.json): do not store guest personal data in booking fields.",
+    "phase-6.md 'Owner decisions' still says 6B-3 waits for a separate go-ahead; record that approval if it was given."
+  ],
+  "revert": "git checkout the six modified code files; delete actions/custom-fields.ts, lib/validations/custom-fields.ts, custom-fields-types.ts, lib/supabase/custom-fields.ts (the 6B-3 UI imports them) and the 6B-3 section of api-contract.md."
+}

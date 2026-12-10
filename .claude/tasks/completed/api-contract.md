@@ -439,3 +439,44 @@ Unauthorized cron calls and bad webhook signatures are not recorded.
 
 ## Feature flag helper (server-only)
 `isFeatureEnabled(accountId, key) => Promise<boolean>` in `@/lib/auth/feature-flags`: unknown key false; default-false flags use RPC `feature_flag`, default-true flags read the table (the RPC cannot express a default of true); any error returns the registry default. `FEATURE_FLAGS` is empty today (no flag is honored by any code).
+
+---
+
+# 6B-3 custom fields
+
+Needs migration `20261220000001_phase6b3_custom_fields.sql`. Client-safe types: `@/lib/validations/custom-fields-types` (no zod): `CustomEntity`, `CustomFieldType`, `CustomValue`, `CustomValues`, `CustomFieldOption`, `CustomFieldDef`, `CustomFieldInput`, `WithCustomValues<T> = T & { customValues?: CustomValues }`. Zod: `@/lib/validations/custom-fields`. Server-only: `@/lib/supabase/custom-fields`. Custom values and definitions are staff-only (never on public pages or in emails).
+
+## Definition actions (`@/actions/custom-fields`, all `ActionResult<T>`)
+| Action | Signature | Notes |
+|---|---|---|
+| `listCustomFieldDefs` | `(entity?: CustomEntity, includeArchived?: boolean) => CustomFieldDef[]` | any member of the active account. Ordered by entity, sortOrder. `helpText` "" when none; `options` [] unless choice. Includes hidden (`visible: false`) fields |
+| `createCustomField` | `(input: CustomFieldInput) => { id }` | write. Appended at the end. Options ignored unless `fieldType` is "choice" |
+| `updateCustomField` | `(id, input: Omit<CustomFieldInput,'entity'\|'key'>) => { id }` | write. Send the full options array (retire with `archived: true`) |
+| `archiveCustomField` / `restoreCustomField` | `(id) => { id }` | write |
+| `reorderCustomFields` | `(entity, orderedIds: string[]) => { entity }` | write. Active fields not listed follow the listed ones |
+
+write = `assertAdmin('update')`, then Zod, then `requireRecentAuth()` (`"reverification_required"`). Errors: "Not signed in", "No account found", "Forbidden", "Please fix the highlighted fields" + `fieldErrors` (`entity`, `key`, `label`, `fieldType`, `required`, `visible`, `readOnly`, `helpText`, `options`, `orderedIds`), "Custom field not found", generic. Database: CF010 40-field limit (no fieldErrors); CF011/23505 and CF012 `key`; CF013 `fieldType`; CF014/CF015 `options`; CF016; 23514 by constraint; 42501.
+Revalidates `/admin` (layout) and `/<entity>` (layout).
+
+## Record values
+| Entity | Create / update (input = `WithCustomValues<...FormInput>`) | Returns `customValues: CustomValues` |
+|---|---|---|
+| properties | `createProperty(input)`, `updateProperty(id, input)` | `getProperty(id)` => `Property & { customValues }` |
+| tenants | `createTenant(input)`, `updateTenant(id, input)` | `getTenant(id)` => `Tenant & { customValues }` |
+| leases | `createLease(input)`, `updateLease(id, input)` | `getLease(id)` => `LeaseListItem & { customValues }` |
+| bookings | `createBooking(input)`, `updateBooking(id, input)` | `getBooking(id)` => `BookingListItem & { customValues }` |
+| expenses | `createExpense(input)`, `updateExpense(id, input)` | `getExpense(id)` => `ExpenseListItem & { customValues }` |
+
+List, create, update and delete results do not have `customValues` (their rows carry the raw `custom_values` column). `customValues` holds every stored value, including hidden and archived fields; filter by definitions when displaying.
+
+Rules:
+- Omitted on update: stored values untouched. Sent: merged key by key into what is stored; keys not sent are kept. Unchanged values are always accepted (so echoing the stored object is fine, including archived fields/options).
+- Shapes: text <= 500, long_text <= 4000 (both trimmed), number = finite number, money_cents = integer 0..1000000000, date = "YYYY-MM-DD", boolean, choice = a non-archived option value. Strings are not converted to numbers/booleans.
+- Empty = `null` or "". No stored value: key not written. Existing value: set to null (archived field: key removed).
+- Required: on create (active, visible fields; read-only ones only for admins); on update only when clearing an existing value. Read-only: only admin.update may change.
+- When creating with `customValues` omitted, the database still enforces required fields.
+
+Errors: `fieldErrors["customValues.<key>"]` (or `fieldErrors.customValues` when no single field applies). Server checks return `error: "Please fix the highlighted fields"`; database CF001-CF008 return the database's friendly sentence as `error` and under the same key.
+
+## GET /api/reports/expenses (changed)
+One extra column after "Receipt" per active, visible expense field (header = label). Money as the Amount column, choice = option label, yes/no = "Yes"/"No", empty = blank; text and headers pass the formula guard. Unchanged with no fields. 500 if the definitions cannot be loaded.

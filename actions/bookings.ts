@@ -4,6 +4,12 @@ import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  customValuesDbError,
+  prepareCustomValues,
+  toCustomValues,
+} from "@/lib/supabase/custom-fields";
+import type { CustomValues, WithCustomValues } from "@/lib/validations/custom-fields-types";
 import { getCurrentAccount } from "@/actions/accounts";
 import {
   bookingFormSchema,
@@ -192,7 +198,9 @@ export async function listBookings(view?: BookingView): Promise<ActionResult<Boo
   }
 }
 
-export async function getBooking(id: string): Promise<ActionResult<BookingListItem>> {
+export async function getBooking(
+  id: string,
+): Promise<ActionResult<BookingListItem & { customValues: CustomValues }>> {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "Not signed in" };
   if (!z.uuid().safeParse(id).success) return { ok: false, error: NOT_FOUND };
@@ -222,14 +230,16 @@ export async function getBooking(id: string): Promise<ActionResult<BookingListIt
     if (!hydrated.ok) return hydrated;
     const item = hydrated.data[0];
     if (!item) return { ok: false, error: NOT_FOUND };
-    return { ok: true, data: item };
+    return { ok: true, data: { ...item, customValues: toCustomValues(item.custom_values) } };
   } catch (error) {
     console.error("[actions/bookings:getBooking]", error);
     return { ok: false, error: GENERIC_ERROR };
   }
 }
 
-export async function createBooking(input: BookingFormInput): Promise<ActionResult<Booking>> {
+export async function createBooking(
+  input: WithCustomValues<BookingFormInput>,
+): Promise<ActionResult<Booking>> {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "Not signed in" };
 
@@ -256,9 +266,19 @@ export async function createBooking(input: BookingFormInput): Promise<ActionResu
     if (!current.ok) return current;
 
     const supabase = await createSupabaseServerClient();
+    const custom = await prepareCustomValues(
+      supabase,
+      current.data.id,
+      "bookings",
+      input.customValues,
+      null,
+    );
+    if (!custom.ok) return custom;
+
     const { data, error } = await supabase
       .from("bookings")
       .insert({
+        ...(custom.values && { custom_values: custom.values }),
         account_id: current.data.id,
         created_by: userId,
         property_id: v.property_id,
@@ -275,7 +295,10 @@ export async function createBooking(input: BookingFormInput): Promise<ActionResu
       })
       .select()
       .single();
-    if (error) return mutationError("createBooking", error);
+    if (error) {
+      const failure = await customValuesDbError(supabase, current.data.id, "bookings", error);
+      return failure ?? mutationError("createBooking", error);
+    }
 
     revalidateBookings(data.id, data.property_id);
     return { ok: true, data };
@@ -287,7 +310,7 @@ export async function createBooking(input: BookingFormInput): Promise<ActionResu
 
 export async function updateBooking(
   id: string,
-  input: BookingFormInput,
+  input: WithCustomValues<BookingFormInput>,
 ): Promise<ActionResult<Booking>> {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "Not signed in" };
@@ -318,16 +341,26 @@ export async function updateBooking(
     const supabase = await createSupabaseServerClient();
     const { data: existing, error: existingError } = await supabase
       .from("bookings")
-      .select("property_id")
+      .select()
       .eq("id", id)
       .eq("account_id", current.data.id)
       .maybeSingle();
     if (existingError) return { ok: false, error: friendlyError("updateBooking", existingError) };
     if (!existing) return { ok: false, error: NOT_FOUND };
 
+    const custom = await prepareCustomValues(
+      supabase,
+      current.data.id,
+      "bookings",
+      input.customValues,
+      existing,
+    );
+    if (!custom.ok) return custom;
+
     const { data, error } = await supabase
       .from("bookings")
       .update({
+        ...(custom.values && { custom_values: custom.values }),
         property_id: v.property_id,
         guest_name: v.guest_name,
         guest_email: v.guest_email,
@@ -344,7 +377,10 @@ export async function updateBooking(
       .eq("account_id", current.data.id)
       .select()
       .maybeSingle();
-    if (error) return mutationError("updateBooking", error);
+    if (error) {
+      const failure = await customValuesDbError(supabase, current.data.id, "bookings", error);
+      return failure ?? mutationError("updateBooking", error);
+    }
     if (!data) return { ok: false, error: NOT_FOUND };
 
     revalidateBookings(id, existing.property_id, data.property_id);

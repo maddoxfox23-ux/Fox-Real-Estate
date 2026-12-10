@@ -1,0 +1,51 @@
+{
+  "agent": "frontend-dev",
+  "phase": "6B-3",
+  "task_id": "6b3",
+  "status": "DONE",
+  "summary": "Admin Custom fields screen, plus custom fields on the add/edit forms of the five record types and on the lease and booking detail pages.",
+  "artifacts": [
+    { "path": "app/(admin)/admin/fields/page.tsx", "action": "created" },
+    { "path": "app/(admin)/admin/fields/loading.tsx", "action": "created" },
+    { "path": "components/admin/custom-fields-manager.tsx", "action": "created" },
+    { "path": "components/admin/custom-field-dialog.tsx", "action": "created" },
+    { "path": "components/custom-fields/load-custom-fields.tsx", "action": "created" },
+    { "path": "components/custom-fields/custom-fields-section.tsx", "action": "created" },
+    { "path": "components/custom-fields/custom-fields-display.tsx", "action": "created" },
+    { "path": "components/admin/admin-nav.tsx", "action": "modified" },
+    { "path": "components/properties/property-form.tsx", "action": "modified" },
+    { "path": "components/tenants/tenant-form.tsx", "action": "modified" },
+    { "path": "components/leases/lease-form.tsx", "action": "modified" },
+    { "path": "components/bookings/booking-form.tsx", "action": "modified" },
+    { "path": "components/expenses/expense-form.tsx", "action": "modified" },
+    { "path": "app/(pages)/properties/new/page.tsx", "action": "modified" },
+    { "path": "app/(pages)/properties/[id]/edit/page.tsx", "action": "modified" },
+    { "path": "app/(pages)/tenants/new/page.tsx", "action": "modified" },
+    { "path": "app/(pages)/tenants/[id]/edit/page.tsx", "action": "modified" },
+    { "path": "app/(pages)/leases/new/page.tsx", "action": "modified" },
+    { "path": "app/(pages)/leases/[id]/edit/page.tsx", "action": "modified" },
+    { "path": "app/(pages)/leases/[id]/page.tsx", "action": "modified" },
+    { "path": "app/(pages)/bookings/new/page.tsx", "action": "modified" },
+    { "path": "app/(pages)/bookings/[id]/edit/page.tsx", "action": "modified" },
+    { "path": "app/(pages)/bookings/[id]/page.tsx", "action": "modified" },
+    { "path": "app/(pages)/expenses/new/page.tsx", "action": "modified" },
+    { "path": "app/(pages)/expenses/[id]/edit/page.tsx", "action": "modified" }
+  ],
+  "behavior_change": true,
+  "verification": "tsc --noEmit exit 0; eslint on components, app/(pages), app/(admin) exit 0. No build and no browser or database test.",
+  "commands_for_main_session": ["npm.cmd run build"],
+  "assumptions": [
+    "The server merges customValues key by key, so forms send only changed fields (null = cleared) and nothing at all when nothing changed.",
+    "Read-only fields are unlocked with assertAdmin('update'), asked only when a visible read-only field exists.",
+    "Hidden and archived fields are not rendered on forms or detail pages; the server keeps their values.",
+    "Property, tenant and expense have no detail page, so their values are seen on the edit page.",
+    "Yes/no and choice inputs offer 'Not set'.",
+    "If definitions cannot be loaded, forms and detail pages render as before, with no message."
+  ],
+  "warnings": [
+    "Migration 20261220000001 must be applied before custom fields can be used.",
+    "Custom-field input checks run after the form's standard checks pass, so their messages can appear on a second attempt.",
+    "load-custom-fields.tsx is server-only; client files may import its type only."
+  ],
+  "revert": "git checkout the modified files listed above (admin-nav, five forms, twelve pages); delete app/(admin)/admin/fields/, components/custom-fields/, components/admin/custom-fields-manager.tsx and components/admin/custom-field-dialog.tsx. No data is affected."
+}

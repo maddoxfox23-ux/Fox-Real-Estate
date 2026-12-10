@@ -31,17 +31,21 @@ import {
   type LeaseFormInput,
   type LeaseFormValues,
 } from "@/lib/validations/lease";
+import { CustomFieldsSection, useCustomFields } from "@/components/custom-fields/custom-fields-section";
+import type { CustomFieldSetup } from "@/components/custom-fields/load-custom-fields";
+import type { CustomValues, WithCustomValues } from "@/lib/validations/custom-fields-types";
 import type { ActionResult } from "@/lib/validations/result";
 import type { Tables } from "@/src/types/supabase";
 
 type Lease = Tables<"leases">;
 
 type LeaseFormProps = {
-  action: (input: LeaseFormInput) => Promise<ActionResult<Lease>>;
+  action: (input: WithCustomValues<LeaseFormInput>) => Promise<ActionResult<Lease>>;
   properties: Array<{ id: string; name: string }>;
   tenants: Array<{ id: string; full_name: string }>;
-  lease?: Lease;
+  lease?: Lease & { customValues?: CustomValues };
   defaultPropertyId?: string;
+  customFields?: CustomFieldSetup;
 };
 
 const FIELD_NAMES: ReadonlyArray<FieldPath<LeaseFormInput>> = [
@@ -71,6 +75,7 @@ export function LeaseForm({
   tenants,
   lease,
   defaultPropertyId,
+  customFields,
 }: LeaseFormProps) {
   const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
@@ -106,6 +111,8 @@ export function LeaseForm({
     },
   });
 
+  const custom = useCustomFields(customFields, lease?.customValues, Boolean(lease));
+
   const fieldError = (name: FieldPath<LeaseFormInput>): string | undefined => {
     const message = errors[name]?.message;
     return typeof message === "string" ? message : undefined;
@@ -121,9 +128,10 @@ export function LeaseForm({
   // so send getValues() (dollars), not the parsed cents output.
   const onSubmit = async () => {
     setFormError(null);
-    const result = await action(getValues());
+    if (!custom.validate()) return;
+    const result = await action({ ...getValues(), ...custom.payload() });
     if (!result.ok) {
-      let mapped = false;
+      let mapped = custom.applyServerErrors(result.fieldErrors);
       if (result.fieldErrors) {
         for (const [key, messages] of Object.entries(result.fieldErrors)) {
           const name = FIELD_NAMES.find((n) => n === key);
@@ -294,6 +302,8 @@ export function LeaseForm({
           />
         </FormField>
       </FormSection>
+
+      <CustomFieldsSection fields={custom} />
 
       <FormActions>
         <Button type="submit" disabled={isSubmitting}>

@@ -34,14 +34,18 @@ import {
   type BookingFormValues,
 } from "@/lib/validations/booking";
 import { dollarsToCents } from "@/lib/validations/money";
+import { CustomFieldsSection, useCustomFields } from "@/components/custom-fields/custom-fields-section";
+import type { CustomFieldSetup } from "@/components/custom-fields/load-custom-fields";
+import type { CustomValues, WithCustomValues } from "@/lib/validations/custom-fields-types";
 import type { ActionResult } from "@/lib/validations/result";
 
 type BookingFormProps = {
-  action: (input: BookingFormInput) => Promise<ActionResult<Booking>>;
+  action: (input: WithCustomValues<BookingFormInput>) => Promise<ActionResult<Booking>>;
   properties: Array<{ id: string; name: string }>;
-  booking?: Booking;
+  booking?: Booking & { customValues?: CustomValues };
   defaultPropertyId?: string;
   defaultCheckIn?: string;
+  customFields?: CustomFieldSetup;
 };
 
 const FIELD_NAMES: ReadonlyArray<FieldPath<BookingFormInput>> = [
@@ -80,6 +84,7 @@ export function BookingForm({
   booking,
   defaultPropertyId,
   defaultCheckIn,
+  customFields,
 }: BookingFormProps) {
   const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
@@ -143,6 +148,8 @@ export function BookingForm({
     return label;
   })();
 
+  const custom = useCustomFields(customFields, booking?.customValues, Boolean(booking));
+
   const fieldError = (name: FieldPath<BookingFormInput>): string | undefined => {
     const message = errors[name]?.message;
     return typeof message === "string" ? message : undefined;
@@ -158,9 +165,10 @@ export function BookingForm({
   // so send getValues() (dollars), not the parsed cents output.
   const onSubmit = async () => {
     setFormError(null);
-    const result = await action(getValues());
+    if (!custom.validate()) return;
+    const result = await action({ ...getValues(), ...custom.payload() });
     if (!result.ok) {
-      let mapped = false;
+      let mapped = custom.applyServerErrors(result.fieldErrors);
       if (result.fieldErrors) {
         for (const [key, messages] of Object.entries(result.fieldErrors)) {
           const name = FIELD_NAMES.find((n) => n === key);
@@ -343,6 +351,8 @@ export function BookingForm({
         />
       </FormField>
       </FormSection>
+
+      <CustomFieldsSection fields={custom} />
 
       <FormActions>
         <Button type="submit" disabled={isSubmitting}>

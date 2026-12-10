@@ -14,6 +14,8 @@ import { CancelBookingDialog } from "@/components/bookings/cancel-booking-dialog
 import { BookingPaymentForm } from "@/components/booking-payments/booking-payment-form";
 import { BookingPaymentHistory } from "@/components/booking-payments/booking-payment-history";
 import { BookingStatusBadge } from "@/components/bookings/booking-status-badge";
+import { CustomFieldsDisplay } from "@/components/custom-fields/custom-fields-display";
+import { loadCustomFields } from "@/components/custom-fields/load-custom-fields";
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -26,11 +28,12 @@ export default async function BookingDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [bookingResult, paymentsResult, account, emailLogResult] = await Promise.all([
+  const [bookingResult, paymentsResult, account, emailLogResult, customFields] = await Promise.all([
     getBooking(id),
     listBookingPayments(id),
     getCurrentAccount(),
     getBookingEmailLog(id),
+    loadCustomFields("bookings"),
   ]);
   if (!bookingResult.ok) notFound();
   const booking = bookingResult.data;
@@ -124,6 +127,8 @@ export default async function BookingDetailPage({
           {booking.notes ? <p className="text-sm">{booking.notes}</p> : null}
         </Card>
       </section>
+
+      <CustomFieldsDisplay defs={customFields.defs} values={booking.customValues} />
 
       <section aria-label="Record payment" className="grid gap-3">
         <h2 className="text-lg font-semibold tracking-tight">Record payment</h2>

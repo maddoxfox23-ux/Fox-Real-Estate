@@ -4,6 +4,12 @@ import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  customValuesDbError,
+  prepareCustomValues,
+  toCustomValues,
+} from "@/lib/supabase/custom-fields";
+import type { CustomValues, WithCustomValues } from "@/lib/validations/custom-fields-types";
 import { getCurrentAccount } from "@/actions/accounts";
 import {
   leaseFormSchema,
@@ -165,7 +171,9 @@ export async function listLeases(): Promise<ActionResult<LeaseListItem[]>> {
   }
 }
 
-export async function getLease(id: string): Promise<ActionResult<LeaseListItem>> {
+export async function getLease(
+  id: string,
+): Promise<ActionResult<LeaseListItem & { customValues: CustomValues }>> {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "Not signed in" };
   if (!z.uuid().safeParse(id).success) return { ok: false, error: NOT_FOUND };
@@ -198,14 +206,16 @@ export async function getLease(id: string): Promise<ActionResult<LeaseListItem>>
     if (!hydrated.ok) return hydrated;
     const item = hydrated.data[0];
     if (!item) return { ok: false, error: NOT_FOUND };
-    return { ok: true, data: item };
+    return { ok: true, data: { ...item, customValues: toCustomValues(item.custom_values) } };
   } catch (error) {
     console.error("[actions/leases:getLease]", error);
     return { ok: false, error: GENERIC_ERROR };
   }
 }
 
-export async function createLease(input: LeaseFormInput): Promise<ActionResult<Lease>> {
+export async function createLease(
+  input: WithCustomValues<LeaseFormInput>,
+): Promise<ActionResult<Lease>> {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "Not signed in" };
 
@@ -224,9 +234,19 @@ export async function createLease(input: LeaseFormInput): Promise<ActionResult<L
     if (!current.ok) return current;
 
     const supabase = await createSupabaseServerClient();
+    const custom = await prepareCustomValues(
+      supabase,
+      current.data.id,
+      "leases",
+      input.customValues,
+      null,
+    );
+    if (!custom.ok) return custom;
+
     const { data, error } = await supabase
       .from("leases")
       .insert({
+        ...(custom.values && { custom_values: custom.values }),
         account_id: current.data.id,
         created_by: userId,
         property_id: v.property_id,
@@ -241,7 +261,10 @@ export async function createLease(input: LeaseFormInput): Promise<ActionResult<L
       })
       .select()
       .single();
-    if (error) return mutationError("createLease", error);
+    if (error) {
+      const failure = await customValuesDbError(supabase, current.data.id, "leases", error);
+      return failure ?? mutationError("createLease", error);
+    }
 
     revalidateLeases(data.id);
     return { ok: true, data };
@@ -253,7 +276,7 @@ export async function createLease(input: LeaseFormInput): Promise<ActionResult<L
 
 export async function updateLease(
   id: string,
-  input: LeaseFormInput,
+  input: WithCustomValues<LeaseFormInput>,
 ): Promise<ActionResult<Lease>> {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "Not signed in" };
@@ -274,9 +297,31 @@ export async function updateLease(
     if (!current.ok) return current;
 
     const supabase = await createSupabaseServerClient();
+    let customValues: CustomValues | undefined;
+    if (input.customValues !== undefined) {
+      const { data: existing, error: existingError } = await supabase
+        .from("leases")
+        .select("custom_values")
+        .eq("id", id)
+        .eq("account_id", current.data.id)
+        .maybeSingle();
+      if (existingError) return { ok: false, error: friendlyError("updateLease", existingError) };
+      if (!existing) return { ok: false, error: NOT_FOUND };
+      const custom = await prepareCustomValues(
+        supabase,
+        current.data.id,
+        "leases",
+        input.customValues,
+        existing,
+      );
+      if (!custom.ok) return custom;
+      customValues = custom.values;
+    }
+
     const { data, error } = await supabase
       .from("leases")
       .update({
+        ...(customValues && { custom_values: customValues }),
         property_id: v.property_id,
         primary_tenant_id: v.primary_tenant_id,
         start_date: v.start_date,
@@ -291,7 +336,10 @@ export async function updateLease(
       .eq("account_id", current.data.id)
       .select()
       .maybeSingle();
-    if (error) return mutationError("updateLease", error);
+    if (error) {
+      const failure = await customValuesDbError(supabase, current.data.id, "leases", error);
+      return failure ?? mutationError("updateLease", error);
+    }
     if (!data) return { ok: false, error: NOT_FOUND };
 
     revalidateLeases(id);

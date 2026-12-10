@@ -4,6 +4,12 @@ import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  customValuesDbError,
+  prepareCustomValues,
+  toCustomValues,
+} from "@/lib/supabase/custom-fields";
+import type { CustomValues, WithCustomValues } from "@/lib/validations/custom-fields-types";
 import { getCurrentAccount } from "@/actions/accounts";
 import { tenantFormSchema, type TenantFormInput } from "@/lib/validations/tenant";
 import { fieldErrorsFromIssues } from "@/lib/validations/money";
@@ -48,7 +54,9 @@ export async function listTenants(): Promise<ActionResult<Tenant[]>> {
   }
 }
 
-export async function getTenant(id: string): Promise<ActionResult<Tenant>> {
+export async function getTenant(
+  id: string,
+): Promise<ActionResult<Tenant & { customValues: CustomValues }>> {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "Not signed in" };
   if (!z.uuid().safeParse(id).success) return { ok: false, error: NOT_FOUND };
@@ -66,14 +74,16 @@ export async function getTenant(id: string): Promise<ActionResult<Tenant>> {
       .maybeSingle();
     if (error) return { ok: false, error: friendlyError("getTenant", error) };
     if (!data) return { ok: false, error: NOT_FOUND };
-    return { ok: true, data };
+    return { ok: true, data: { ...data, customValues: toCustomValues(data.custom_values) } };
   } catch (error) {
     console.error("[actions/tenants:getTenant]", error);
     return { ok: false, error: GENERIC_ERROR };
   }
 }
 
-export async function createTenant(input: TenantFormInput): Promise<ActionResult<Tenant>> {
+export async function createTenant(
+  input: WithCustomValues<TenantFormInput>,
+): Promise<ActionResult<Tenant>> {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "Not signed in" };
 
@@ -91,12 +101,29 @@ export async function createTenant(input: TenantFormInput): Promise<ActionResult
     if (!current.ok) return current;
 
     const supabase = await createSupabaseServerClient();
+    const custom = await prepareCustomValues(
+      supabase,
+      current.data.id,
+      "tenants",
+      input.customValues,
+      null,
+    );
+    if (!custom.ok) return custom;
+
     const { data, error } = await supabase
       .from("tenants")
-      .insert({ ...parsed.data, account_id: current.data.id, created_by: userId })
+      .insert({
+        ...parsed.data,
+        account_id: current.data.id,
+        created_by: userId,
+        ...(custom.values && { custom_values: custom.values }),
+      })
       .select()
       .single();
-    if (error) return { ok: false, error: friendlyError("createTenant", error) };
+    if (error) {
+      const failure = await customValuesDbError(supabase, current.data.id, "tenants", error);
+      return failure ?? { ok: false, error: friendlyError("createTenant", error) };
+    }
 
     revalidateTenants();
     return { ok: true, data };
@@ -108,7 +135,7 @@ export async function createTenant(input: TenantFormInput): Promise<ActionResult
 
 export async function updateTenant(
   id: string,
-  input: TenantFormInput,
+  input: WithCustomValues<TenantFormInput>,
 ): Promise<ActionResult<Tenant>> {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "Not signed in" };
@@ -128,14 +155,38 @@ export async function updateTenant(
     if (!current.ok) return current;
 
     const supabase = await createSupabaseServerClient();
+    let customValues: CustomValues | undefined;
+    if (input.customValues !== undefined) {
+      const { data: existing, error: existingError } = await supabase
+        .from("tenants")
+        .select("custom_values")
+        .eq("id", id)
+        .eq("account_id", current.data.id)
+        .maybeSingle();
+      if (existingError) return { ok: false, error: friendlyError("updateTenant", existingError) };
+      if (!existing) return { ok: false, error: NOT_FOUND };
+      const custom = await prepareCustomValues(
+        supabase,
+        current.data.id,
+        "tenants",
+        input.customValues,
+        existing,
+      );
+      if (!custom.ok) return custom;
+      customValues = custom.values;
+    }
+
     const { data, error } = await supabase
       .from("tenants")
-      .update(parsed.data)
+      .update({ ...parsed.data, ...(customValues && { custom_values: customValues }) })
       .eq("id", id)
       .eq("account_id", current.data.id)
       .select()
       .maybeSingle();
-    if (error) return { ok: false, error: friendlyError("updateTenant", error) };
+    if (error) {
+      const failure = await customValuesDbError(supabase, current.data.id, "tenants", error);
+      return failure ?? { ok: false, error: friendlyError("updateTenant", error) };
+    }
     if (!data) return { ok: false, error: NOT_FOUND };
 
     revalidateTenants();

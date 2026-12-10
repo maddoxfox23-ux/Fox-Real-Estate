@@ -3,6 +3,12 @@
 import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  customValuesDbError,
+  prepareCustomValues,
+  toCustomValues,
+} from "@/lib/supabase/custom-fields";
+import type { CustomValues, WithCustomValues } from "@/lib/validations/custom-fields-types";
 import { getCurrentAccount } from "@/actions/accounts";
 import { propertyFormSchema, type PropertyFormInput } from "@/lib/validations/property";
 import type { Enums, Tables } from "@/src/types/supabase";
@@ -53,7 +59,9 @@ export async function listProperties(): Promise<ActionResult<Property[]>> {
   }
 }
 
-export async function getProperty(id: string): Promise<ActionResult<Property>> {
+export async function getProperty(
+  id: string,
+): Promise<ActionResult<Property & { customValues: CustomValues }>> {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "Not signed in" };
 
@@ -62,7 +70,7 @@ export async function getProperty(id: string): Promise<ActionResult<Property>> {
     const { data, error } = await supabase.from("properties").select().eq("id", id).maybeSingle();
     if (error) return { ok: false, error: friendlyError("getProperty", error) };
     if (!data) return { ok: false, error: "Property not found" };
-    return { ok: true, data };
+    return { ok: true, data: { ...data, customValues: toCustomValues(data.custom_values) } };
   } catch (error) {
     console.error("[actions/properties:getProperty]", error);
     return { ok: false, error: GENERIC_ERROR };
@@ -118,7 +126,9 @@ export async function getPortfolioSummary(): Promise<
   }
 }
 
-export async function createProperty(input: PropertyFormInput): Promise<ActionResult<Property>> {
+export async function createProperty(
+  input: WithCustomValues<PropertyFormInput>,
+): Promise<ActionResult<Property>> {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "Not signed in" };
 
@@ -136,12 +146,29 @@ export async function createProperty(input: PropertyFormInput): Promise<ActionRe
     if (!current.ok) return current;
 
     const supabase = await createSupabaseServerClient();
+    const custom = await prepareCustomValues(
+      supabase,
+      current.data.id,
+      "properties",
+      input.customValues,
+      null,
+    );
+    if (!custom.ok) return custom;
+
     const { data, error } = await supabase
       .from("properties")
-      .insert({ ...parsed.data, account_id: current.data.id, created_by: userId })
+      .insert({
+        ...parsed.data,
+        account_id: current.data.id,
+        created_by: userId,
+        ...(custom.values && { custom_values: custom.values }),
+      })
       .select()
       .single();
-    if (error) return { ok: false, error: friendlyError("createProperty", error) };
+    if (error) {
+      const failure = await customValuesDbError(supabase, current.data.id, "properties", error);
+      return failure ?? { ok: false, error: friendlyError("createProperty", error) };
+    }
 
     revalidatePath("/dashboard");
     return { ok: true, data };
@@ -153,7 +180,7 @@ export async function createProperty(input: PropertyFormInput): Promise<ActionRe
 
 export async function updateProperty(
   id: string,
-  input: PropertyFormInput,
+  input: WithCustomValues<PropertyFormInput>,
 ): Promise<ActionResult<Property>> {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "Not signed in" };
@@ -169,13 +196,39 @@ export async function updateProperty(
 
   try {
     const supabase = await createSupabaseServerClient();
+    let customValues: CustomValues | undefined;
+    let accountId = "";
+    if (input.customValues !== undefined) {
+      const { data: existing, error: existingError } = await supabase
+        .from("properties")
+        .select("account_id, custom_values")
+        .eq("id", id)
+        .maybeSingle();
+      if (existingError) return { ok: false, error: friendlyError("updateProperty", existingError) };
+      if (!existing) return { ok: false, error: "Property not found" };
+      accountId = existing.account_id;
+      const custom = await prepareCustomValues(
+        supabase,
+        accountId,
+        "properties",
+        input.customValues,
+        existing,
+      );
+      if (!custom.ok) return custom;
+      customValues = custom.values;
+    }
+
     const { data, error } = await supabase
       .from("properties")
-      .update(parsed.data)
+      .update({ ...parsed.data, ...(customValues && { custom_values: customValues }) })
       .eq("id", id)
       .select()
       .maybeSingle();
-    if (error) return { ok: false, error: friendlyError("updateProperty", error) };
+    if (error) {
+      // Value errors only come from a write that included custom_values, so accountId is set.
+      const failure = await customValuesDbError(supabase, accountId, "properties", error);
+      return failure ?? { ok: false, error: friendlyError("updateProperty", error) };
+    }
     if (!data) return { ok: false, error: "Property not found" };
 
     revalidatePath("/dashboard");

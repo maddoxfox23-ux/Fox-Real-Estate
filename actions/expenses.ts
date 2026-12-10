@@ -4,6 +4,12 @@ import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  customValuesDbError,
+  prepareCustomValues,
+  toCustomValues,
+} from "@/lib/supabase/custom-fields";
+import type { CustomValues, WithCustomValues } from "@/lib/validations/custom-fields-types";
 import { getCurrentAccount } from "@/actions/accounts";
 import {
   RECEIPT_ALLOWED_TYPES,
@@ -193,7 +199,9 @@ export async function listExpenses(
   }
 }
 
-export async function getExpense(id: string): Promise<ActionResult<ExpenseListItem>> {
+export async function getExpense(
+  id: string,
+): Promise<ActionResult<ExpenseListItem & { customValues: CustomValues }>> {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "Not signed in" };
   if (!z.uuid().safeParse(id).success) return { ok: false, error: NOT_FOUND };
@@ -216,14 +224,16 @@ export async function getExpense(id: string): Promise<ActionResult<ExpenseListIt
     if (!hydrated.ok) return hydrated;
     const item = hydrated.data[0];
     if (!item) return { ok: false, error: NOT_FOUND };
-    return { ok: true, data: item };
+    return { ok: true, data: { ...item, customValues: toCustomValues(item.custom_values) } };
   } catch (error) {
     console.error("[actions/expenses:getExpense]", error);
     return { ok: false, error: GENERIC_ERROR };
   }
 }
 
-export async function createExpense(input: ExpenseFormInput): Promise<ActionResult<Expense>> {
+export async function createExpense(
+  input: WithCustomValues<ExpenseFormInput>,
+): Promise<ActionResult<Expense>> {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "Not signed in" };
 
@@ -245,9 +255,19 @@ export async function createExpense(input: ExpenseFormInput): Promise<ActionResu
     const category = await checkCategory(supabase, current.data.id, v.category_id, true);
     if (!category.ok) return category.result;
 
+    const custom = await prepareCustomValues(
+      supabase,
+      current.data.id,
+      "expenses",
+      input.customValues,
+      null,
+    );
+    if (!custom.ok) return custom;
+
     const { data, error } = await supabase
       .from("expenses")
       .insert({
+        ...(custom.values && { custom_values: custom.values }),
         account_id: current.data.id,
         created_by: userId,
         property_id: v.property_id,
@@ -259,7 +279,10 @@ export async function createExpense(input: ExpenseFormInput): Promise<ActionResu
       })
       .select()
       .single();
-    if (error) return mutationError("createExpense", error);
+    if (error) {
+      const failure = await customValuesDbError(supabase, current.data.id, "expenses", error);
+      return failure ?? mutationError("createExpense", error);
+    }
 
     revalidateExpenses(data.id);
     return { ok: true, data };
@@ -271,7 +294,7 @@ export async function createExpense(input: ExpenseFormInput): Promise<ActionResu
 
 export async function updateExpense(
   id: string,
-  input: ExpenseFormInput,
+  input: WithCustomValues<ExpenseFormInput>,
 ): Promise<ActionResult<Expense>> {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "Not signed in" };
@@ -294,7 +317,7 @@ export async function updateExpense(
     const supabase = await createSupabaseServerClient();
     const { data: existing, error: existingError } = await supabase
       .from("expenses")
-      .select("id, category_id")
+      .select()
       .eq("id", id)
       .eq("account_id", current.data.id)
       .maybeSingle();
@@ -309,9 +332,19 @@ export async function updateExpense(
     );
     if (!category.ok) return category.result;
 
+    const custom = await prepareCustomValues(
+      supabase,
+      current.data.id,
+      "expenses",
+      input.customValues,
+      existing,
+    );
+    if (!custom.ok) return custom;
+
     const { data, error } = await supabase
       .from("expenses")
       .update({
+        ...(custom.values && { custom_values: custom.values }),
         property_id: v.property_id,
         category_id: v.category_id,
         amount_cents: v.amount,
@@ -323,7 +356,10 @@ export async function updateExpense(
       .eq("account_id", current.data.id)
       .select()
       .maybeSingle();
-    if (error) return mutationError("updateExpense", error);
+    if (error) {
+      const failure = await customValuesDbError(supabase, current.data.id, "expenses", error);
+      return failure ?? mutationError("updateExpense", error);
+    }
     if (!data) return { ok: false, error: NOT_FOUND };
 
     revalidateExpenses(id);

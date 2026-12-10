@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buttonVariants } from "@/components/ui/button";
 import { deleteProperty, getProperty, updateProperty } from "@/actions/properties";
+import { loadCustomFields } from "@/components/custom-fields/load-custom-fields";
 import { PageHeader } from "@/components/layout/page-header";
 import { PropertyForm } from "@/components/properties/property-form";
 import { DeletePropertyButton } from "@/components/properties/delete-property-button";
@@ -12,7 +13,7 @@ export default async function EditPropertyPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const result = await getProperty(id);
+  const [result, customFields] = await Promise.all([getProperty(id), loadCustomFields("properties")]);
   if (!result.ok) notFound();
   const property = result.data;
 
@@ -32,7 +33,7 @@ export default async function EditPropertyPage({
           </>
         }
       />
-      <PropertyForm action={updateProperty.bind(null, property.id)} property={property} />
+      <PropertyForm action={updateProperty.bind(null, property.id)} property={property} customFields={customFields} />
     </div>
   );
 }

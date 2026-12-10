@@ -22,11 +22,11 @@ const ACTIVE_LINKS: { href: string; label: string; icon: LucideIcon; exact?: boo
   { href: "/admin/audit", label: "Audit log", icon: ScrollText },
   { href: "/admin/settings", label: "Settings hub", icon: SlidersHorizontal },
   { href: "/admin/health", label: "System health", icon: Activity },
+  { href: "/admin/fields", label: "Custom fields", icon: Puzzle },
 ];
 
 // Later phases: shown so the owner can see what is coming, but not clickable.
 const SOON: { label: string; icon: LucideIcon }[] = [
-  { label: "Custom fields", icon: Puzzle },
   { label: "Views & forms", icon: Table2 },
 ];
 

@@ -26,14 +26,18 @@ import {
   type PropertyFormInput,
   type PropertyFormValues,
 } from "@/lib/validations/property";
+import { CustomFieldsSection, useCustomFields } from "@/components/custom-fields/custom-fields-section";
+import type { CustomFieldSetup } from "@/components/custom-fields/load-custom-fields";
+import type { CustomValues, WithCustomValues } from "@/lib/validations/custom-fields-types";
 import type { ActionResult } from "@/lib/validations/result";
 import type { Tables } from "@/src/types/supabase";
 
 type Property = Tables<"properties">;
 
 type PropertyFormProps = {
-  action: (input: PropertyFormInput) => Promise<ActionResult<Property>>;
-  property?: Property;
+  action: (input: WithCustomValues<PropertyFormInput>) => Promise<ActionResult<Property>>;
+  property?: Property & { customValues?: CustomValues };
+  customFields?: CustomFieldSetup;
 };
 
 const TYPE_ITEMS = propertyTypeSchema.options.map((value) => ({
@@ -48,7 +52,7 @@ const STATUS_ITEMS = propertyStatusSchema.options.map((value) => ({
 // Short alias so the JSX below stays readable.
 const Field = FormField;
 
-export function PropertyForm({ action, property }: PropertyFormProps) {
+export function PropertyForm({ action, property, customFields }: PropertyFormProps) {
   const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -76,6 +80,8 @@ export function PropertyForm({ action, property }: PropertyFormProps) {
     },
   });
 
+  const custom = useCustomFields(customFields, property?.customValues, Boolean(property));
+
   const fieldError = (name: FieldPath<PropertyFormInput>): string | undefined => {
     const message = errors[name]?.message;
     return typeof message === "string" ? message : undefined;
@@ -89,9 +95,10 @@ export function PropertyForm({ action, property }: PropertyFormProps) {
 
   const onSubmit = async (values: PropertyFormValues) => {
     setFormError(null);
-    const result = await action(values);
+    if (!custom.validate()) return;
+    const result = await action({ ...values, ...custom.payload() });
     if (!result.ok) {
-      let mapped = false;
+      let mapped = custom.applyServerErrors(result.fieldErrors);
       if (result.fieldErrors) {
         for (const [key, messages] of Object.entries(result.fieldErrors)) {
           if (key in propertyFormSchema.shape && messages[0]) {
@@ -217,6 +224,8 @@ export function PropertyForm({ action, property }: PropertyFormProps) {
           />
         </Field>
       </FormSection>
+
+      <CustomFieldsSection fields={custom} />
 
       <FormActions>
         <Button type="submit" disabled={isSubmitting}>

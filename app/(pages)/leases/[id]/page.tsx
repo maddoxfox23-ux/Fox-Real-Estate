@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { getCurrentAccount } from "@/actions/accounts";
 import { getLease } from "@/actions/leases";
 import { createPayment, deletePayment, listPayments, updatePayment } from "@/actions/payments";
+import { CustomFieldsDisplay } from "@/components/custom-fields/custom-fields-display";
+import { loadCustomFields } from "@/components/custom-fields/load-custom-fields";
 import { PageHeader } from "@/components/layout/page-header";
 import { LeaseBalance } from "@/components/leases/lease-balance";
 import { LeaseStatusBadge } from "@/components/leases/lease-status-badge";
@@ -19,10 +21,11 @@ export default async function LeaseDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [leaseResult, paymentsResult, account] = await Promise.all([
+  const [leaseResult, paymentsResult, account, customFields] = await Promise.all([
     getLease(id),
     listPayments(id),
     getCurrentAccount(),
+    loadCustomFields("leases"),
   ]);
   if (!leaseResult.ok) notFound();
   const lease = leaseResult.data;
@@ -72,6 +75,8 @@ export default async function LeaseDetailPage({
           {lease.notes ? <p className="text-sm">{lease.notes}</p> : null}
         </Card>
       </section>
+
+      <CustomFieldsDisplay defs={customFields.defs} values={lease.customValues} />
 
       {lease.balance ? <LeaseBalance balance={lease.balance} /> : null}
 

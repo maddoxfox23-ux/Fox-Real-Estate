@@ -1,0 +1,140 @@
+{
+  "agent": "database-dev",
+  "phase": "6B-3",
+  "task_id": "6b3",
+  "status": "DONE",
+  "summary": "Per-account custom field definitions (custom_field_defs), a custom_values jsonb column on properties, tenants, leases, bookings and expenses, DB-side validation triggers, a list RPC, and 179 pgTAP assertions, as one idempotent migration. NOTHING WAS EXECUTED (no shell): migration, tests and types are unrun and must be applied and run by the main session.",
+  "artifacts": [
+    "supabase/migrations/20261220000001_phase6b3_custom_fields.sql",
+    "supabase/tests/11_custom_fields.test.sql",
+    "supabase/debug/11_custom_fields.debug.sql",
+    "src/types/supabase.ts (hand-updated)",
+    ".claude/tasks/completed/database-dev-6b3.json"
+  ],
+  "tables": {
+    "public.custom_field_defs": "id uuid pk, account_id (fk accounts, on delete cascade), entity text check in ('properties','tenants','leases','bookings','expenses'), key text check ^[a-z][a-z0-9_]{1,40}$ (2-41 chars), label text (btrim 1-80), field_type text check in ('text','long_text','number','date','boolean','choice','money_cents'), required bool default false, visible bool default true, read_only bool default false, help_text text (<=200, null ok), options jsonb (choice only), sort_order integer default 0, archived_at timestamptz, created_at, updated_at, updated_by text. unique(account_id, entity, key) (also the single index used for the per-statement lookup). created_at, updated_at, updated_by and the archive time are always set by the database (client values ignored; updated_by = JWT sub, null for system work). A no-op update keeps the old stamps and is not audited.",
+    "custom_values (added to properties, tenants, leases, bookings, expenses)": "custom_values jsonb not null default '{}'::jsonb. CHECK <table>_custom_values_valid: jsonb_typeof = 'object' and octet_length(custom_values::text) <= 16384 (added NOT VALID then VALIDATEd). Keys are the field keys; values follow the shapes below."
+  },
+  "rls_and_grants": {
+    "custom_field_defs": "SELECT: members of the account (private.user_account_ids). INSERT and UPDATE: account in private.permitted_account_ids('admin','update') (same helper as feature_flags). DELETE policy is using(false); authenticated has no DELETE privilege; service_role has DELETE and TRUNCATE revoked; a guard trigger refuses every delete (CF016) except the cascade when an account itself is deleted. anon has nothing. Platform admin gets no special access (business configuration).",
+    "entity tables": "No policy or grant changed. The 6B-1 RESTRICTIVE rbac policies, audit triggers, indexes and the other BEFORE triggers are untouched. The new triggers are additive."
+  },
+  "functions": {
+    "public.list_custom_field_defs(p_account_id uuid, p_entity text default null, p_include_archived boolean default false) returns setof public.custom_field_defs": "language sql, STABLE, SECURITY INVOKER (RLS applies), search_path=''. Ordered by entity, sort_order, created_at, id. Archived rows only when p_include_archived. EXECUTE: authenticated, service_role (revoked from public/anon). Optional: the backend may also select directly from custom_field_defs; use the RPC when the ordering and the archived filter are wanted. Note: with the service role RLS does not apply, so always pass the verified account id.",
+    "private.validate_custom_values(p_account_id uuid, p_entity text, p_new jsonb, p_old jsonb default '{}', p_is_insert boolean default false) returns void": "SECURITY DEFINER, STABLE, search_path=''. No EXECUTE for any API role (called only by the trigger). One indexed lookup of the account's definitions per statement. Only keys that are new or changed vs p_old are validated, so old data never blocks an update. The 3-argument form from the brief works through the defaults (treated as a fresh value set, required not checked).",
+    "private.custom_values_validate()": "trigger wrapper. Trigger custom_values_validate_ins (BEFORE INSERT) and custom_values_validate_upd (BEFORE UPDATE OF custom_values ... WHEN old.custom_values IS DISTINCT FROM new.custom_values) on all five tables. The record type is the table name. A signed-in caller writing into an account they do not belong to is passed through so that RLS rejects it (error codes never reveal another account's fields). INSERT by an internal caller (no JWT) with '{}' returns immediately (online checkout hot path).",
+    "private.custom_field_defs_guard()": "trigger on custom_field_defs: option rules, key reuse, 40 active limit (advisory lock per account+entity), immutability, type lock, archive stamp, stamps. Audit trigger audit_row (existing function, unchanged) is attached with entity 'custom_field_defs' and record_id = the definition id."
+  },
+  "error_codes": {
+    "note": "message = snake_case name, DETAIL = friendly sentence naming the field label (safe to show to the user). Map by SQLSTATE.",
+    "values (entity tables)": {
+      "CF001": "custom_values_must_be_object (array, scalar or null)",
+      "CF002": "unknown_custom_field (key not defined for this account + record type; keys of another record type or account count as unknown)",
+      "CF003": "custom_field_archived (new or changed value for an archived field; an unchanged existing value may stay; it may be removed)",
+      "CF004": "wrong_value_type (JSON type does not match the field type)",
+      "CF005": "invalid_value (too long, money out of range or fractional, not a real date, not an active option)",
+      "CF006": "required_field_empty",
+      "CF007": "read_only_field (changed, set or removed without admin.update)",
+      "CF008": "custom_values_too_large (> 16384 bytes of JSON text; the CHECK constraint is the backstop)"
+    },
+    "definitions": {
+      "CF010": "too_many_fields (more than 40 ACTIVE definitions per account + entity; also when restoring an archived one would exceed it)",
+      "CF011": "key_already_used (same account + entity + key exists, archived ones included: keys are never reused)",
+      "CF012": "definition_key_fixed (id, account_id, entity, key cannot change)",
+      "CF013": "field_type_locked (some record stores a non-null value for the key; a null value does not lock)",
+      "CF014": "option_removed_or_renamed (choice options can only be archived with the archived flag)",
+      "CF015": "invalid_options (see options shape; also options on a non-choice field, or a choice field without options)",
+      "CF016": "definitions_cannot_be_deleted (everyone, including internal callers)",
+      "23514": "check violation: key format, entity, field_type, label length, help_text length (Postgres standard code)",
+      "42501": "a signed-in caller without admin.update inserting a definition (raised by the guard before any other rule, so nothing about other accounts leaks)"
+    }
+  },
+  "jsonb_value_shapes_per_field_type": {
+    "general": "custom_values is a JSON object { <key>: value }. null or an absent key means no value. Unknown keys are refused. Max 16384 bytes of JSON text per record.",
+    "text": "JSON string, 0-500 characters",
+    "long_text": "JSON string, 0-4000 characters",
+    "number": "JSON number (any finite number; the 16 KB cap is the only other limit)",
+    "money_cents": "JSON number that is a whole number from 0 to 1000000000 inclusive (= $10,000,000.00). Not a string, not fractional, not negative.",
+    "date": "JSON string 'YYYY-MM-DD' that is a real calendar date (leap days validated; canonical zero-padded form only)",
+    "boolean": "JSON true or false (not strings)",
+    "choice": "JSON string equal to the 'value' of an option that is not archived. Existing values of an option archived later stay valid.",
+    "options_shape (custom_field_defs.options, choice only, else null)": "array of 1 to 50 objects { value: string ^[a-z0-9_]{1,40}$, label: string 1-80 chars, archived?: boolean }, no other keys, values unique. Updating a choice field's options may only relabel, flip archived, or add options; removing or renaming a value is CF014."
+  },
+  "required_read_only_visible_semantics": [
+    "required on INSERT: enforced only for signed-in callers (a JWT is present) and only for definitions that are active and visible. Internal callers (no JWT: public checkout, cron, service role, SQL Editor) are never blocked, so a required booking field cannot break online booking (tested). Hidden (visible=false) required fields are not demanded (they could never be filled in the UI).",
+    "required on UPDATE: enforced only when the value is explicitly set to null or blank text, or its key is removed while it had a value. Rows that predate the field keep saving (tested).",
+    "required AND read_only: not demanded from callers who lack admin.update (they could not fill it); demanded from admins.",
+    "read_only: a value can be set, changed or removed (on insert or update) only by a caller holding admin.update, or by internal callers. Unchanged read-only values are fine for everyone.",
+    "visible is a PRESENTATION flag only. It is not a security control: anyone who can read the row's table can read the whole custom_values object. Do not put secrets in custom fields."
+  ],
+  "design_decisions": [
+    "Entity is a CHECK on text, not the admin_entity enum (that enum also has reports/settings/admin). No enum values are added, so no two-transaction split is needed.",
+    "Option validation lives in the guard trigger (SECURITY DEFINER) instead of a CHECK that calls a private function, because a CHECK runs with the caller's privileges and would need EXECUTE on a private function for authenticated. The table CHECK keeps only the built-in structure test (choice <=> options not null, array of 1-50).",
+    "Type immutability: a BEFORE UPDATE trigger runs one dynamic query against the entity table ('select exists ... where account_id = $1 and (custom_values ->> key) is not null'; the table name comes from the CHECKed entity list through %I). It filters by the indexed account_id, so it is cheap at this scale and only runs when field_type changes. A JSON null does not count as a stored value.",
+    "Keys are never reused because the unique(account_id, entity, key) row is never deleted (delete is impossible) and the guard reports it as CF011 with a friendly detail instead of a raw 23505.",
+    "Only new or changed keys are validated. Old values never block an update, a tightened rule (for example an option archived later) never breaks old rows, and removing a value is always possible unless the field is required or read-only.",
+    "Adding the column: ADD COLUMN with a constant default is metadata-only in Postgres 11+ (no table rewrite, no per-row work). The CHECK is added NOT VALID then VALIDATEd (one scan with a weak lock; every row is '{}'). The ALTER briefly takes an ACCESS EXCLUSIVE lock on each of the five tables inside the one transaction; the tables are small, so this is milliseconds.",
+    "Hot paths: the update trigger fires only when custom_values is in the SET list AND changed (all other updates, including webhook and cron updates on bookings, never run it); the insert trigger returns at once for internal inserts of '{}' (public checkout); otherwise one indexed lookup of the definitions."
+  ],
+  "audit": {
+    "custom_field_defs": "audited through the existing private.audit_row (not replaced, not duplicated). entity 'custom_field_defs', record_id = definition id, actor = JWT sub (null for system work). Insert, update (old/new values), archive and restore are all rows. No-op updates produce no row.",
+    "custom_values": "audit_row stores to_jsonb(old/new) of the whole row, so snapshots of properties, tenants, leases, bookings and expenses now include custom_values (tests 153-156). audit_log is readable only with admin.read (or platform admin).",
+    "personal_data_statement": "custom_values may contain personal data entered by the owner or staff. It is readable by anyone who can read the row's table (staff of the account) and is copied into audit snapshots (admin-readable only). I did NOT add custom_values to any redaction list: for tenants and leases the audit already keeps email/phone/notes under the same admin-only rule, so keeping custom_values is consistent. For bookings the guest redaction list (guest_name, guest_email, guest_phone, notes) is unchanged as instructed, and anonymize_old_guest_data does NOT clear bookings.custom_values, so custom values on bookings (and their audit snapshots) outlive the guest anonymization. Recommendation: do not store guest personal data in booking custom fields; if that is wanted, a follow-up should add custom_values to the bookings redaction list and to anonymize_old_guest_data (a new migration, a deliberate decision for the owner)."
+  },
+  "public_exposure_check": {
+    "result": "No leak found, no fix needed. Custom values and definitions are staff-only in this release.",
+    "functions_read_and_verified (explicit column lists, no select * in any returned data)": {
+      "public_list_stays": "RETURNS TABLE of 10 named columns; select lists p.slug, p.title, p.city, p.state, p.nightly_rate_cents, p.cleaning_fee_cents, p.tax_percent, p.max_guests plus the cover photo path and alt text",
+      "public_get_stay": "RETURNS TABLE of 12 named columns; photos built with jsonb_build_object('path','alt_text','sort_order')",
+      "public_stay_unavailable_dates": "RETURNS TABLE (check_in, check_out) only",
+      "get_booking_for_confirmation": "RETURNS TABLE of 17 named columns (no email, phone, address, account id, Stripe ids)",
+      "create_public_booking_hold": "RETURNS TABLE of named columns; inserts with an explicit column list; custom_values takes its default '{}'",
+      "confirm_booking_payment": "uses 'select b.* into v_b public.bookings%rowtype' internally; custom_values is only copied into that local variable, never returned (RETURNS TABLE result, reason, booking_id, guest_email). The new column does not break %rowtype.",
+      "record_booking_refund": "same: select b.* into %rowtype, returns named columns only",
+      "claim_due_emails": "RETURNS TABLE of 31 named columns built from explicit selects; this is the only data the email sender receives. due_email_candidates selects explicit columns too.",
+      "get_booking_refund_context, compute_refund_cents": "named columns only"
+    },
+    "tests": "157-171: all 10 functions found; none contains 'custom_' in its source or 'custom' in its result type; fixtures put the strings SECRETPROP (published property) and SECRETBOOK (public booking) in custom_values and the tests call public_get_stay, public_list_stays and public_stay_unavailable_dates as anon, and get_booking_for_confirmation and claim_due_emails as service_role, and assert the output never contains those strings or the word 'custom'; anon cannot select custom_values or custom_field_defs directly.",
+    "emails": "Guest emails and templates are fed only by claim_due_emails (explicit columns, no custom_values), so they cannot read custom fields. I did not inspect app code (lib/email/*) because no search tool was available; the backend must keep not reading custom_values for anything guest-facing.",
+    "views": "No SQL views exist (src/types shows Views empty). Functions with 'select *' into a rowtype (confirm_booking_payment, record_booking_refund) keep working with the extra column."
+  },
+  "existing_tests_and_behavior": "Tests 00-10 should pass unchanged: no policy, grant, trigger or function of the earlier phases changed, existing columns are untouched, and with custom_values = '{}' the new triggers do nothing observable (an update that does not list custom_values never fires one; an insert by an internal caller with '{}' returns at once; a signed-in insert with '{}' runs one lookup and passes when no required field exists). Audit counts in test 08 and 09 are unaffected because no existing fixture changes custom_values. Reviewed by reading; not run.",
+  "what_the_owner_must_paste": [
+    "1. Paste supabase/migrations/20261220000001_phase6b3_custom_fields.sql into the Supabase SQL Editor and run it once (safe to re-run). 6B-1, 6B-2 and the gate-fix migration must already be applied. Nothing else to paste.",
+    "2. Tell the main session so it runs: supabase test db (11_custom_fields should report 179 passing), or the debug copy supabase/debug/11_custom_fields.debug.sql (prints only failing rows; an empty result means everything passed). Tests 00-10 must also be re-run."
+  ],
+  "revert": "Full manual revert is in the migration header. Short form: drop function public.list_custom_field_defs(uuid, text, boolean); for each of properties, tenants, leases, bookings, expenses: drop triggers custom_values_validate_ins and custom_values_validate_upd, drop constraint <table>_custom_values_valid, drop column custom_values (this deletes all custom values); drop table public.custom_field_defs; drop functions private.custom_values_validate(), private.validate_custom_values(uuid, text, jsonb, jsonb, boolean), private.custom_field_defs_guard(). Audit rows already written stay (append-only).",
+  "limits": {
+    "active_fields_per_entity_per_account": 40,
+    "archived_fields": "unlimited, never deleted",
+    "options_per_choice_field": "1-50",
+    "text_chars": 500,
+    "long_text_chars": 4000,
+    "money_cents_max": 1000000000,
+    "custom_values_bytes": 16384,
+    "key_length": "2-41 characters"
+  },
+  "backend_notes": [
+    "Definitions: read with the user client (select from custom_field_defs or rpc('list_custom_field_defs', { p_account_id, p_entity, p_include_archived })). Create/update with the user client; the permission check is admin.update in RLS and the guard, so the action should also check has_permission(account,'admin','update') for a friendly 403. Never send created_at/updated_at/updated_by/archived_at semantics you rely on: the database sets them. To archive set archived_at to any non-null value (the database stamps now()); to restore set it to null.",
+    "Never try to change key, entity or account_id (CF012). Changing field_type is only possible while no record stores a value (CF013); a choice->other change must also send options: null and an other->choice change must send options.",
+    "Updating options for a choice field: send the full array including every previously existing value (set archived: true to retire one). Omitting one is CF014.",
+    "Values: write custom_values with the user client on the same insert/update as the entity. Send the full object you want stored (absent keys are removed; removal of a required or read-only value is refused). The server's Zod built from the definitions should mirror the shapes above, but the database is the final authority; map CF001-CF008 and CF010-CF016 by SQLSTATE to friendly messages using the error DETAIL.",
+    "Required fields are enforced for staff inserts in the DB, so the create forms must render and send them. Records created by public checkout or the service role are not blocked.",
+    "Visible=false only hides the field in the UI; it is not access control.",
+    "CSV export: custom values come from custom_values; apply the existing formula guard to text and long_text values (and to choice labels/values).",
+    "Types: import CustomFieldEntity, CustomFieldType, CustomFieldOption, CustomValue, CustomValues and CustomFieldErrorCode from src/types/supabase.ts. In the table types custom_values is Json (so a regenerated file matches); narrow it to CustomValues after validating."
+  ],
+  "known_limits_and_followups": [
+    "NOT EXECUTED: no shell was available. SQL and pgTAP were checked by reading only. Run the migration and tests and report any failing assertion number.",
+    "Highest-risk spots on first run: test 61 (bulk insert of 39 definitions relies on the row trigger seeing earlier rows of the same statement), tests 160-171 (anon and service_role calls; fixtures PUB and BKP; claim_due_emails inserting into a temp table), test 178 (account cascade delete), and fixtures inserting bookings with source 'public' and a published property (same pattern as tests 05 and 09).",
+    "Type-lock query scans one account's rows of the entity table (indexed by account_id, no GIN index on custom_values). Fine at this scale; a partial or GIN index on custom_values is a possible later addition.",
+    "Platform admin has no access to definitions, consistent with feature_flags.",
+    "Deleting a definition is impossible even from the SQL Editor (drop trigger custom_field_defs_guard by hand for a manual purge, like the audit log).",
+    "Custom values are not covered by the 6B-1 per-field roles: anyone with read access to the table sees all keys.",
+    "I did not inspect application code, so I cannot confirm that no existing server code uses 'select *' on these five tables and spreads the result into an API response. If any does, custom_values will now be included in those staff-only responses; guest-facing code uses the public_* functions, which are safe."
+  ],
+  "warnings": [
+    "Unrun SQL and unrun pgTAP: apply and run before relying on it.",
+    "src/types/supabase.ts is hand-updated (custom_field_defs, custom_values on five tables, list_custom_field_defs, Custom* helper types)."
+  ]
+}

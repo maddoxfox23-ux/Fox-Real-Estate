@@ -1,5 +1,6 @@
 import { createBooking } from "@/actions/bookings";
 import { listProperties } from "@/actions/properties";
+import { loadCustomFields } from "@/components/custom-fields/load-custom-fields";
 import { PageHeader } from "@/components/layout/page-header";
 import { BookingForm } from "@/components/bookings/booking-form";
 import { ErrorCard } from "@/components/ui/error-card";
@@ -13,7 +14,10 @@ export default async function NewBookingPage({
   searchParams: Promise<{ propertyId?: string | string[]; checkIn?: string | string[] }>;
 }) {
   const { propertyId, checkIn } = await searchParams;
-  const properties = await listProperties();
+  const [properties, customFields] = await Promise.all([
+    listProperties(),
+    loadCustomFields("bookings"),
+  ]);
 
   if (!properties.ok) {
     return <ErrorCard title="We couldn't load your properties" message={properties.error} />;
@@ -32,6 +36,7 @@ export default async function NewBookingPage({
       <PageHeader title="Add booking" description="Record a guest stay at a short-term rental." />
       <BookingForm
         action={createBooking}
+        customFields={customFields}
         properties={eligible}
         defaultPropertyId={safePropertyId}
         defaultCheckIn={safeCheckIn}

@@ -4,6 +4,7 @@ import { deleteLease, getLease, updateLease } from "@/actions/leases";
 import { listProperties } from "@/actions/properties";
 import { listTenants } from "@/actions/tenants";
 import { DeleteLeaseButton } from "@/components/leases/delete-lease-button";
+import { loadCustomFields } from "@/components/custom-fields/load-custom-fields";
 import { PageHeader } from "@/components/layout/page-header";
 import { LeaseForm } from "@/components/leases/lease-form";
 import { ErrorCard } from "@/components/ui/error-card";
@@ -14,11 +15,12 @@ export default async function EditLeasePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [leaseResult, properties, tenants, account] = await Promise.all([
+  const [leaseResult, properties, tenants, account, customFields] = await Promise.all([
     getLease(id),
     listProperties(),
     listTenants(),
     getCurrentAccount(),
+    loadCustomFields("leases"),
   ]);
   if (!leaseResult.ok) notFound();
   if (!properties.ok) {
@@ -60,6 +62,7 @@ export default async function EditLeasePage({
         properties={eligible}
         tenants={tenants.data.map((t) => ({ id: t.id, full_name: t.full_name }))}
         lease={lease}
+        customFields={customFields}
       />
     </div>
   );

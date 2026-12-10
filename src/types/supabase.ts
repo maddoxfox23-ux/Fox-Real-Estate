@@ -180,6 +180,8 @@ export type Database = {
           check_out_time: string
           tax_percent: number
           is_published: boolean
+          // 6B-3: values of the account's custom fields for this record type (see CustomValues). Staff-only.
+          custom_values: Json
         }
         Insert: {
           id?: string
@@ -209,6 +211,7 @@ export type Database = {
           check_out_time?: string
           tax_percent?: number
           is_published?: boolean
+          custom_values?: Json
         }
         Update: {
           id?: string
@@ -238,6 +241,7 @@ export type Database = {
           check_out_time?: string
           tax_percent?: number
           is_published?: boolean
+          custom_values?: Json
         }
         Relationships: [
           {
@@ -260,6 +264,7 @@ export type Database = {
           created_by: string
           created_at: string
           updated_at: string
+          custom_values: Json
         }
         Insert: {
           id?: string
@@ -271,6 +276,7 @@ export type Database = {
           created_by: string
           created_at?: string
           updated_at?: string
+          custom_values?: Json
         }
         Update: {
           id?: string
@@ -282,6 +288,7 @@ export type Database = {
           created_by?: string
           created_at?: string
           updated_at?: string
+          custom_values?: Json
         }
         Relationships: [
           {
@@ -309,6 +316,7 @@ export type Database = {
           created_by: string
           created_at: string
           updated_at: string
+          custom_values: Json
         }
         Insert: {
           id?: string
@@ -325,6 +333,7 @@ export type Database = {
           created_by: string
           created_at?: string
           updated_at?: string
+          custom_values?: Json
         }
         Update: {
           id?: string
@@ -341,6 +350,7 @@ export type Database = {
           created_by?: string
           created_at?: string
           updated_at?: string
+          custom_values?: Json
         }
         Relationships: [
           {
@@ -488,6 +498,7 @@ export type Database = {
           tax_cents: number
           cancelled_at: string | null
           anonymized_at: string | null
+          custom_values: Json
         }
         Insert: {
           id?: string
@@ -514,6 +525,7 @@ export type Database = {
           tax_cents?: number
           cancelled_at?: string | null
           anonymized_at?: string | null
+          custom_values?: Json
         }
         Update: {
           id?: string
@@ -540,6 +552,7 @@ export type Database = {
           tax_cents?: number
           cancelled_at?: string | null
           anonymized_at?: string | null
+          custom_values?: Json
         }
         Relationships: [
           {
@@ -717,6 +730,7 @@ export type Database = {
           edited_by: string | null
           created_at: string
           updated_at: string
+          custom_values: Json
         }
         Insert: {
           id?: string
@@ -733,6 +747,7 @@ export type Database = {
           edited_by?: string | null
           created_at?: string
           updated_at?: string
+          custom_values?: Json
         }
         Update: {
           id?: string
@@ -749,6 +764,7 @@ export type Database = {
           edited_by?: string | null
           created_at?: string
           updated_at?: string
+          custom_values?: Json
         }
         Relationships: [
           {
@@ -1234,6 +1250,74 @@ export type Database = {
           },
         ]
       }
+      // 6B-3: per-account custom field definitions. Members read; INSERT/UPDATE need admin.update; no DELETE (archive).
+      // key: ^[a-z][a-z0-9_]{1,40}$, immutable. field_type is locked once a record stores a value. options only for
+      // 'choice' (CustomFieldOption[]). archived_at / created_at / updated_at / updated_by are set by the database.
+      custom_field_defs: {
+        Row: {
+          id: string
+          account_id: string
+          entity: CustomFieldEntity
+          key: string
+          label: string
+          field_type: CustomFieldType
+          required: boolean
+          visible: boolean
+          read_only: boolean
+          help_text: string | null
+          options: Json | null
+          sort_order: number
+          archived_at: string | null
+          created_at: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          id?: string
+          account_id: string
+          entity: CustomFieldEntity
+          key: string
+          label: string
+          field_type: CustomFieldType
+          required?: boolean
+          visible?: boolean
+          read_only?: boolean
+          help_text?: string | null
+          options?: Json | null
+          sort_order?: number
+          archived_at?: string | null
+          created_at?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          id?: string
+          account_id?: string
+          entity?: CustomFieldEntity
+          key?: string
+          label?: string
+          field_type?: CustomFieldType
+          required?: boolean
+          visible?: boolean
+          read_only?: boolean
+          help_text?: string | null
+          options?: Json | null
+          sort_order?: number
+          archived_at?: string | null
+          created_at?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'custom_field_defs_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: false
+            referencedRelation: 'accounts'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       // 6B-2: GLOBAL. No API role has any privilege on this table. Written only through the service-role function
       // record_job_run; read only through admin_system_health. Listed here for completeness, do not query it.
       job_runs: {
@@ -1663,6 +1747,16 @@ export type Database = {
         }
         Returns: string
       }
+      // 6B-3: invoker function (RLS applies). Members of the account only. Ordered by entity, sort_order. Backend may
+      // also select from custom_field_defs directly.
+      list_custom_field_defs: {
+        Args: {
+          p_account_id: string
+          p_entity?: CustomFieldEntity | null
+          p_include_archived?: boolean
+        }
+        Returns: Database['public']['Tables']['custom_field_defs']['Row'][]
+      }
       // 6B-2: authenticated. Needs admin.read in the account or platform admin, else 42501. Shape: AdminSystemHealth.
       admin_system_health: {
         Args: {
@@ -1703,6 +1797,20 @@ export type AdminSystemHealth = {
   holds: { activePendingPayments: number }
   jobs: Record<AdminJobName, AdminJobHealth> | null
 }
+
+// 6B-3: custom fields. Values live in `custom_values` (Json in the table types so regenerated types match);
+// narrow with these after validating on the server. Shapes per field_type: text/long_text string, number number,
+// money_cents whole number of cents (0..1000000000), date 'YYYY-MM-DD', boolean boolean, choice option value string.
+// null or an absent key = no value.
+export type CustomFieldEntity = 'properties' | 'tenants' | 'leases' | 'bookings' | 'expenses'
+export type CustomFieldType = 'text' | 'long_text' | 'number' | 'date' | 'boolean' | 'choice' | 'money_cents'
+export type CustomFieldOption = { value: string; label: string; archived?: boolean }
+export type CustomValue = string | number | boolean | null
+export type CustomValues = Record<string, CustomValue>
+// Database error codes (SQLSTATE) raised for custom fields.
+export type CustomFieldErrorCode =
+  | 'CF001' | 'CF002' | 'CF003' | 'CF004' | 'CF005' | 'CF006' | 'CF007' | 'CF008'
+  | 'CF010' | 'CF011' | 'CF012' | 'CF013' | 'CF014' | 'CF015' | 'CF016'
 
 type PublicSchema = Database['public']
 

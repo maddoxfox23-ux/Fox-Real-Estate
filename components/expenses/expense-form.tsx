@@ -38,19 +38,23 @@ import {
   type ExpenseFormInput,
   type ExpenseFormValues,
 } from "@/lib/validations/expense";
+import { CustomFieldsSection, useCustomFields } from "@/components/custom-fields/custom-fields-section";
+import type { CustomFieldSetup } from "@/components/custom-fields/load-custom-fields";
+import type { CustomValues, WithCustomValues } from "@/lib/validations/custom-fields-types";
 import type { ActionResult } from "@/lib/validations/result";
 
 type Props = {
-  action: (input: ExpenseFormInput) => Promise<ActionResult<Expense>>;
+  action: (input: WithCustomValues<ExpenseFormInput>) => Promise<ActionResult<Expense>>;
   createCategoryAction: (input: CategoryFormInput) => Promise<ActionResult<ExpenseCategoryItem>>;
   /** Create mode only: uploads the chosen receipt after the expense is saved. */
   uploadAction?: (expenseId: string, formData: FormData) => Promise<ActionResult<Expense>>;
   /** Present in edit mode. */
-  expense?: Expense;
+  expense?: Expense & { customValues?: CustomValues };
   properties: Array<{ id: string; name: string }>;
   /** Non-archived categories (plus the expense's current one in edit mode, even if archived). */
   categories: ExpenseCategoryItem[];
   defaultPropertyId?: string;
+  customFields?: CustomFieldSetup;
 };
 
 const FIELD_NAMES: ReadonlyArray<FieldPath<ExpenseFormInput>> = [
@@ -79,6 +83,7 @@ export function ExpenseForm({
   properties,
   categories: initialCategories,
   defaultPropertyId,
+  customFields,
 }: Props) {
   const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
@@ -127,6 +132,8 @@ export function ExpenseForm({
     value: c.id,
     label: c.archived ? `${c.name} (archived)` : c.name,
   }));
+
+  const custom = useCustomFields(customFields, expense?.customValues, Boolean(expense));
 
   const fieldError = (name: FieldPath<ExpenseFormInput>): string | undefined => {
     const message = errors[name]?.message;
@@ -178,9 +185,10 @@ export function ExpenseForm({
       }
     }
 
-    const result = await action(getValues());
+    if (!custom.validate()) return;
+    const result = await action({ ...getValues(), ...custom.payload() });
     if (!result.ok) {
-      let mapped = false;
+      let mapped = custom.applyServerErrors(result.fieldErrors);
       if (result.fieldErrors) {
         for (const [key, messages] of Object.entries(result.fieldErrors)) {
           const name = FIELD_NAMES.find((n) => n === key);
@@ -370,6 +378,8 @@ export function ExpenseForm({
           />
         </FormField>
       </FormSection>
+
+      <CustomFieldsSection fields={custom} />
 
       {!expense && uploadAction ? (
         <FormSection legend="Receipt">

@@ -5,6 +5,7 @@ import { deleteExpense, getExpense, removeReceipt, updateExpense, uploadReceipt 
 import { listProperties } from "@/actions/properties";
 import { DeleteExpenseButton } from "@/components/expenses/delete-expense-button";
 import { ExpenseForm } from "@/components/expenses/expense-form";
+import { loadCustomFields } from "@/components/custom-fields/load-custom-fields";
 import { PageHeader } from "@/components/layout/page-header";
 import { ReceiptSection } from "@/components/expenses/receipt-section";
 import { ErrorCard } from "@/components/ui/error-card";
@@ -12,11 +13,12 @@ import { formatCents, formatDate } from "@/lib/format";
 
 export default async function EditExpensePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [expenseResult, properties, categories, account] = await Promise.all([
+  const [expenseResult, properties, categories, account, customFields] = await Promise.all([
     getExpense(id),
     listProperties(),
     listExpenseCategories({ includeArchived: true }),
     getCurrentAccount(),
+    loadCustomFields("expenses"),
   ]);
 
   if (!expenseResult.ok) notFound();
@@ -48,6 +50,7 @@ export default async function EditExpensePage({ params }: { params: Promise<{ id
         action={updateExpense.bind(null, expense.id)}
         createCategoryAction={createExpenseCategory}
         expense={expense}
+        customFields={customFields}
         properties={properties.data.map((p) => ({ id: p.id, name: p.name }))}
         categories={selectable}
       />
