@@ -1,0 +1,19 @@
+{
+  "agent": "database-dev",
+  "task_id": "booking-policy-snapshot",
+  "status": "DONE",
+  "summary": "Bookings now keep the refund rules in force when created and record terms acceptance for online checkout; refunds and email policy text use the booking's copy.",
+  "artifacts": [
+    "supabase/migrations/20261223000001_booking_policy_snapshot.sql",
+    "supabase/tests/14_booking_policy_snapshot.test.sql",
+    "supabase/debug/14_booking_policy_snapshot.debug.sql",
+    "supabase/tests/07_emails_cancellation.test.sql",
+    "supabase/debug/07_emails_cancellation.debug.sql",
+    "src/types/supabase.ts"
+  ],
+  "warnings": [
+    "SQL not executed: no local database on this PC. Only tsc was run.",
+    "actions/booking-cancellation.ts loadPolicy still reads current property settings for CancellationPreview.policy (backend-dev).",
+    "components/booking-settings/guest-settings-form.tsx cancellation policy description should say changes apply to new bookings only (frontend-dev)."
+  ]
+}

@@ -46,9 +46,16 @@ insert into public.bookings (id, account_id, property_id, guest_name, guest_emai
   ('aaaaaaaa-3333-0000-0000-000000000010', 'aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-1111-0000-0000-000000000004', 'Gus Guest', 'g10@example.com', null, '2032-09-20', '2032-09-22', 50000, 100001, 'confirmed', 'public', null, 'user_a', default, default, default),
   ('aaaaaaaa-3333-0000-0000-000000000011', 'aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-1111-0000-0000-000000000001', 'Hal Guest', 'g11@example.com', null, '2032-12-01', '2032-12-03', 15000, 30000, 'cancelled', 'public', null, 'user_a', default, '2032-05-02T00:00:00Z', default),
   ('aaaaaaaa-3333-0000-0000-000000000013', 'aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-1111-0000-0000-000000000001', 'Ivy Guest', 'g13@example.com', null, '2032-07-20', '2032-07-22', 10000, 20000, 'confirmed', 'public', null, 'user_a', '2032-07-15T00:00:00Z', default, default),
-  ('aaaaaaaa-3333-0000-0000-000000000014', 'aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-1111-0000-0000-000000000004', 'Jo Guest', 'g14@example.com', null, '2032-09-25', '2032-09-27', 5000, 10000, 'confirmed', 'public', null, 'user_a', default, default, default),
   ('bbbbbbbb-3333-0000-0000-000000000009', 'bbbbbbbb-0000-0000-0000-000000000002', 'bbbbbbbb-1111-0000-0000-000000000001', 'Bee Mid', 'beemid@example.com', null, '2024-01-01', '2024-01-03', 10000, 20000, 'confirmed', 'public', null, 'user_b', default, default, default),
   ('bbbbbbbb-3333-0000-0000-000000000012', 'bbbbbbbb-0000-0000-0000-000000000002', 'bbbbbbbb-1111-0000-0000-000000000001', 'Kim Guest', 'g12@example.com', null, '2032-06-10', '2032-06-12', 20000, 40000, 'confirmed', 'public', null, 'user_b', default, default, default);
+-- Booking 14 is made while property 4 has equal full and partial days (a booking keeps the rules it was made under).
+update public.property_booking_settings set full_refund_days = 3, partial_refund_days = 3
+  where property_id = 'aaaaaaaa-1111-0000-0000-000000000004';
+insert into public.bookings (id, account_id, property_id, guest_name, guest_email, guest_phone, check_in, check_out,
+                             nightly_rate_cents, total_cents, status, source, notes, created_by, created_at, cancelled_at, hold_expires_at) values
+  ('aaaaaaaa-3333-0000-0000-000000000014', 'aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-1111-0000-0000-000000000004', 'Jo Guest', 'g14@example.com', null, '2032-09-25', '2032-09-27', 5000, 10000, 'confirmed', 'public', null, 'user_a', default, default, default);
+update public.property_booking_settings set full_refund_days = 7, partial_refund_days = 2
+  where property_id = 'aaaaaaaa-1111-0000-0000-000000000004';
 update public.bookings set stripe_payment_intent_id = 'pi_bk10' where id = 'aaaaaaaa-3333-0000-0000-000000000010';
 insert into public.booking_payments (account_id, booking_id, amount_cents, paid_on, kind, method, created_by) values
   ('aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-3333-0000-0000-000000000004', 20000, '2032-04-01', 'payment', 'other', 'system:stripe'),
@@ -333,11 +340,6 @@ select is((select result || '/' || refundable_cents from public.record_booking_r
           'recorded/0', '84 the full remaining amount can be refunded');
 select is((select public.compute_refund_cents('aaaaaaaa-3333-0000-0000-000000000010', '2032-09-13')), 0::bigint, '85 nothing is left to refund afterwards');
 
-reset role;
-update public.property_booking_settings set full_refund_days = 3, partial_refund_days = 3
-  where property_id = 'aaaaaaaa-1111-0000-0000-000000000004';
-set local role service_role;
-set local request.jwt.claims = '{"role":"service_role"}';
 select is((select public.compute_refund_cents('aaaaaaaa-3333-0000-0000-000000000014', '2032-09-22')), 10000::bigint, '86 with equal full and partial days, 3 days before is a full refund');
 select is((select public.compute_refund_cents('aaaaaaaa-3333-0000-0000-000000000014', '2032-09-23')), 0::bigint, '87 and 2 days before is nothing');
 

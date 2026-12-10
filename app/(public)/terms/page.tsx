@@ -52,7 +52,8 @@ export default function TermsPage() {
 
       <h2>Cancellations and refunds</h2>
       <p>
-        Cancellations and refunds follow the rules of the property you book. See the{" "}
+        Cancellations and refunds follow the rules of the property you book. The rules shown when you book are the ones that
+        apply. See the{" "}
         <Link href="/refunds">Refund and Cancellation Policy</Link>.
       </p>
 

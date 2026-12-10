@@ -498,6 +498,10 @@ export type Database = {
           tax_cents: number
           cancelled_at: string | null
           anonymized_at: string | null
+          policy_full_refund_days: number
+          policy_partial_refund_days: number
+          policy_partial_refund_percent: number
+          terms_accepted_at: string | null
           custom_values: Json
         }
         Insert: {
@@ -525,6 +529,10 @@ export type Database = {
           tax_cents?: number
           cancelled_at?: string | null
           anonymized_at?: string | null
+          policy_full_refund_days?: number
+          policy_partial_refund_days?: number
+          policy_partial_refund_percent?: number
+          terms_accepted_at?: string | null
           custom_values?: Json
         }
         Update: {
@@ -552,6 +560,10 @@ export type Database = {
           tax_cents?: number
           cancelled_at?: string | null
           anonymized_at?: string | null
+          policy_full_refund_days?: number
+          policy_partial_refund_days?: number
+          policy_partial_refund_percent?: number
+          terms_accepted_at?: string | null
           custom_values?: Json
         }
         Relationships: [

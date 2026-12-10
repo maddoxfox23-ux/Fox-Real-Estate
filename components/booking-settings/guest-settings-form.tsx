@@ -395,7 +395,7 @@ export function GuestSettingsForm({
 
       <FormSection
         legend="Cancellation policy"
-        description="Used to work out the suggested refund when you cancel a booking for a guest."
+        description="Used to work out the suggested refund when you cancel a booking for a guest. Changes apply to new bookings only."
       >
         <div className="grid gap-4 sm:grid-cols-3">
           <FormField

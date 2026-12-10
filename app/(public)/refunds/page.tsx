@@ -11,7 +11,7 @@ export default function RefundsPage() {
       <p>
         The rules for the property you are booking are shown on its page before you pay. They are also
         included in the email you receive if the booking is cancelled, and in your booking confirmation
-        email.
+        email. The rules shown when you book are the ones that apply to your booking.
       </p>
 
       <h2>The standard rules</h2>

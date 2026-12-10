@@ -18,7 +18,6 @@ import type { ActionResult } from "@/lib/validations/result";
 
 const GENERIC_ERROR = "Something went wrong. Please try again.";
 const NOT_FOUND = "Booking not found";
-const DEFAULT_POLICY = { fullRefundDays: 7, partialRefundDays: 2, partialRefundPercent: 50 };
 
 type DbError = { code?: string; message?: string };
 
@@ -73,24 +72,24 @@ async function loadVisibleBooking(
 }
 
 async function loadPolicy(
-  propertyId: string,
+  bookingId: string,
   accountId: string,
 ): Promise<ActionResult<CancellationPreview["policy"]>> {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
-    .from("property_booking_settings")
-    .select("full_refund_days, partial_refund_days, partial_refund_percent")
-    .eq("property_id", propertyId)
+    .from("bookings")
+    .select("policy_full_refund_days, policy_partial_refund_days, policy_partial_refund_percent")
+    .eq("id", bookingId)
     .eq("account_id", accountId)
     .maybeSingle();
   if (error) return { ok: false, error: friendly("loadPolicy", error) };
-  if (!data) return { ok: true, data: DEFAULT_POLICY };
+  if (!data) return { ok: false, error: NOT_FOUND };
   return {
     ok: true,
     data: {
-      fullRefundDays: data.full_refund_days,
-      partialRefundDays: data.partial_refund_days,
-      partialRefundPercent: data.partial_refund_percent,
+      fullRefundDays: data.policy_full_refund_days,
+      partialRefundDays: data.policy_partial_refund_days,
+      partialRefundPercent: data.policy_partial_refund_percent,
     },
   };
 }
@@ -149,7 +148,7 @@ export async function getCancellationPreview(
     if (!booking.ok) return booking;
     if (!booking.data) return { ok: false, error: NOT_FOUND };
 
-    const policy = await loadPolicy(booking.data.property_id, current.data.id);
+    const policy = await loadPolicy(booking.data.id, current.data.id);
     if (!policy.ok) return policy;
 
     const isOnline = booking.data.source === "public";
