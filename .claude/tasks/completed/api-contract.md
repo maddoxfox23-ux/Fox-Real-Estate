@@ -543,3 +543,10 @@ dashboard (no), tenants, leases, bookings, expenses, reports, account (no). Othe
 
 ## Audit
 The server audit filter accepts any table name (no change). UI: add `saved_views` ("Saved views"), `form_layouts` ("Form layouts"), `nav_settings` ("Menu settings") to `components/admin/admin-shared.tsx`.
+
+## Compliance fixes
+- `getStayCancellationPolicy(slug)` in `@/actions/public-stays` (no sign-in, never throws): `ActionResult<CancellationPolicy | null>`; `null` for a malformed slug or when the database returns no row. `CancellationPolicy = { fullRefundDays, partialRefundDays, partialRefundPercent }` (type in `@/lib/validations/listing`).
+- `describeCancellationPolicy(policy): string` in `@/lib/validations/cancellation-text` (zod-free, client-safe; same wording as guest emails).
+- `createCheckout` input requires `acceptedTerms: boolean` (must be `true`); otherwise `fieldErrors.acceptedTerms` = "Please confirm you are 18 or older and accept the terms."
+- Public routes added: `/privacy`, `/terms`, `/refunds`, `/cookies`.
+- Optional env `EMAIL_REPLY_TO`: sent as Resend `reply_to`.

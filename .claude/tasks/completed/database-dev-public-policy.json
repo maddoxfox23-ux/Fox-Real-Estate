@@ -1,0 +1,17 @@
+{
+  "agent": "database-dev",
+  "task_id": "public-policy",
+  "status": "DONE",
+  "summary": "Added public.public_stay_cancellation_policy(p_slug) so guests can be shown a published listing's refund rules before paying; SQL and pgTAP are NOT EXECUTED (no Docker on this PC).",
+  "artifacts": [
+    "supabase/migrations/20261222000001_public_cancellation_policy.sql",
+    "supabase/tests/13_public_policy.test.sql",
+    "supabase/debug/13_public_policy.debug.sql",
+    "src/types/supabase.ts"
+  ],
+  "warnings": [
+    "NOT EXECUTED: Docker is not installed, so db reset, test db and type generation could not run. Only the TypeScript check ran.",
+    "src/types/supabase.ts is hand-updated.",
+    "Refunds are computed from the property's settings at cancellation time, not at booking time, so a later policy change also applies to existing bookings."
+  ]
+}

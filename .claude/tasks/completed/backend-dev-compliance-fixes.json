@@ -1,0 +1,22 @@
+{
+  "agent": "backend-dev",
+  "task_id": "compliance-fixes",
+  "status": "DONE",
+  "summary": "Added the public cancellation policy lookup, 18+/terms acceptance at checkout, optional email reply-to, security headers and public legal routes.",
+  "artifacts": [
+    "actions/public-stays.ts",
+    "lib/validations/listing.ts",
+    "lib/validations/cancellation-text.ts",
+    "lib/validations/checkout.ts",
+    "lib/email/resend.ts",
+    "lib/email/templates.ts",
+    "next.config.ts",
+    "middleware.ts",
+    "env.example",
+    ".claude/tasks/completed/api-contract.md"
+  ],
+  "warnings": [
+    "tsc fails in components/stays/booking-form.tsx until frontend-dev sends acceptedTerms.",
+    "Headers, emails and the new lookup were not exercised at runtime."
+  ]
+}

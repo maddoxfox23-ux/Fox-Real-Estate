@@ -190,6 +190,12 @@ export type PublicStay = {
 
 export type UnavailableRange = { checkIn: string; checkOut: string };
 
+export type CancellationPolicy = {
+  fullRefundDays: number;
+  partialRefundDays: number;
+  partialRefundPercent: number;
+};
+
 // ---- Owner shapes ----
 
 export type OwnerListingPhoto = {

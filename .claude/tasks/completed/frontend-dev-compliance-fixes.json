@@ -1,0 +1,29 @@
+{
+  "agent": "frontend-dev",
+  "task_id": "compliance-fixes",
+  "status": "DONE",
+  "summary": "Added draft privacy, terms, refund and cookie pages, a site footer, cancellation rules and an 18+/terms checkbox at booking, a sign-up notice, wording and input-border fixes.",
+  "artifacts": [
+    "components/legal/business-details.ts",
+    "components/legal/legal-page.tsx",
+    "components/legal/site-footer.tsx",
+    "app/(public)/privacy/page.tsx",
+    "app/(public)/terms/page.tsx",
+    "app/(public)/refunds/page.tsx",
+    "app/(public)/cookies/page.tsx",
+    "app/(public)/layout.tsx",
+    "app/(public)/stays/[slug]/page.tsx",
+    "app/(public)/sign-up/[[...sign-up]]/page.tsx",
+    "app/(pages)/layout.tsx",
+    "app/page.tsx",
+    "app/globals.css",
+    "components/auth/auth-shell.tsx",
+    "components/stays/booking-form.tsx"
+  ],
+  "warnings": [
+    "Business name, contact email, mailing address, state and effective date are placeholders in components/legal/business-details.ts",
+    "Legal text is an unreviewed draft",
+    "Pages were not viewed in a browser; only tsc and lint were run",
+    "Footer was not added to the admin area"
+  ]
+}

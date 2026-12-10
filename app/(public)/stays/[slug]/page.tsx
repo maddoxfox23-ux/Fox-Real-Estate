@@ -3,12 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ImageOff, Users } from "lucide-react";
 import { createCheckout } from "@/actions/public-checkout";
-import { getStay,getStayUnavailableDates } from "@/actions/public-stays";
+import { getStay, getStayCancellationPolicy, getStayUnavailableDates } from "@/actions/public-stays";
 import { AvailabilityCalendar } from "@/components/stays/availability-calendar";
 import { StayBookingForm } from "@/components/stays/booking-form";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { formatCents } from "@/lib/format";
+import { describeCancellationPolicy } from "@/lib/validations/cancellation-text";
+import type { CancellationPolicy } from "@/lib/validations/listing";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -28,10 +30,15 @@ export default async function StayPage({ params }: { params: Promise<{ slug: str
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
   const end = new Date(Date.UTC(now.getUTCFullYear() + 1, now.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
-  // Independent calls (dates need only the slug): run together.
-  const [result, datesResult] = await Promise.all([getStay(slug), getStayUnavailableDates(slug, today, end)]);
+  // Independent calls (dates and policy need only the slug): run together.
+  const [result, datesResult, policyResult] = await Promise.all([
+    getStay(slug),
+    getStayUnavailableDates(slug, today, end),
+    getStayCancellationPolicy(slug),
+  ]);
   if (!result.ok || result.data === null) notFound();
   const stay = result.data;
+  const policy: CancellationPolicy | null = policyResult.ok ? policyResult.data : null;
 
   const [cover, ...rest] = stay.photos;
 
@@ -136,6 +143,7 @@ export default async function StayPage({ params }: { params: Promise<{ slug: str
               maxGuests={stay.maxGuests}
               unavailable={datesResult.ok ? datesResult.data : []}
               checkoutAction={createCheckout}
+              cancellationText={policy ? describeCancellationPolicy(policy) : null}
             />
           </Card>
           <Link href="/stays" className={buttonVariants({ variant: "ghost", className: "mt-3 w-full" })}>

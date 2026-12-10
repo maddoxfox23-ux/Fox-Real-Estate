@@ -2,6 +2,7 @@ import { unstable_rethrow } from "next/navigation";
 import { ClerkProvider } from "@clerk/nextjs";
 import { listMyAccounts, setActiveAccount } from "@/actions/accounts";
 import { getNavSettings } from "@/actions/views";
+import { SiteFooter } from "@/components/legal/site-footer";
 import { AppNav } from "@/components/nav/app-nav";
 import { orderNavItems } from "@/components/nav/nav-order";
 import { Toaster } from "@/components/ui/sonner";
@@ -58,6 +59,9 @@ export default async function PagesLayout({ children }: { children: React.ReactN
         <main id="main-content" tabIndex={-1} className="md:pl-60">
           <div className="mx-auto max-w-7xl px-4 py-6 outline-none md:px-8 md:py-8">{children}</div>
         </main>
+        <div className="md:pl-60">
+          <SiteFooter />
+        </div>
         <Toaster />
       </div>
     </ClerkProvider>

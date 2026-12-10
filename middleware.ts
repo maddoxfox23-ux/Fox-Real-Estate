@@ -12,6 +12,10 @@ const isPublicRoute = createRouteMatcher([
   "/sign-up(.*)",
   "/stays",
   "/stays/(.*)",
+  "/privacy",
+  "/terms",
+  "/refunds",
+  "/cookies",
   // These authenticate themselves (Stripe signature / CRON_SECRET bearer token).
   "/api/stripe/webhook",
   "/api/cron/(.*)",

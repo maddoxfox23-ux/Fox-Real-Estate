@@ -1631,6 +1631,16 @@ export type Database = {
           photos: Json
         }[]
       }
+      public_stay_cancellation_policy: {
+        Args: {
+          p_slug: string
+        }
+        Returns: {
+          full_refund_days: number
+          partial_refund_days: number
+          partial_refund_percent: number
+        }[]
+      }
       public_stay_unavailable_dates: {
         Args: {
           p_slug: string

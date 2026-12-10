@@ -13,7 +13,7 @@ export const clerkAppearance = {
 };
 
 /** Centered auth layout: brand name above the Clerk component, on the app background. */
-export function AuthShell({ children }: { children: ReactNode }) {
+export function AuthShell({ children, footnote }: { children: ReactNode; footnote?: ReactNode }) {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-background px-4 py-8">
       <Link
@@ -23,6 +23,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
         Portfolio
       </Link>
       <div className="flex w-full max-w-full justify-center overflow-x-auto">{children}</div>
+      {footnote ? <p className="max-w-sm text-center text-sm text-muted-foreground">{footnote}</p> : null}
     </main>
   );
 }

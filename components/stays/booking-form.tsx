@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { TONE_TEXT } from "@/components/dashboard/stat-card";
 import { FormErrorBanner } from "@/components/layout/form-kit";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -10,6 +12,7 @@ import { computeQuote, nightsBetween } from "@/lib/validations/checkout-helpers"
 import type { CheckoutInput } from "@/lib/validations/checkout";
 import type { UnavailableRange } from "@/lib/validations/listing";
 import type { ActionResult } from "@/lib/validations/result";
+import { cn } from "@/lib/utils";
 
 type StayBookingFormProps = {
   /** Server action passed down from the page (createCheckout). */
@@ -20,9 +23,21 @@ type StayBookingFormProps = {
   taxPercent: number;
   maxGuests: number;
   unavailable: UnavailableRange[];
+  /** The property's cancellation rules in words; null if they could not be loaded. */
+  cancellationText: string | null;
 };
 
 const MAX_RECOMMENDED_NIGHTS = 60;
+const TERMS_MESSAGE = "Please tick the box to confirm your age and accept the policies before paying.";
+
+function PolicyLink({ href, children }: { href: string; children: string }) {
+  return (
+    <Link href={href} target="_blank" rel="noopener" className="underline underline-offset-4">
+      {children}
+      <span className="sr-only"> (opens in a new tab)</span>
+    </Link>
+  );
+}
 
 function todayIso(): string {
   const now = new Date();
@@ -44,6 +59,7 @@ export function StayBookingForm({
   taxPercent,
   maxGuests,
   unavailable,
+  cancellationText,
 }: StayBookingFormProps) {
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
@@ -52,6 +68,8 @@ export function StayBookingForm({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [website, setWebsite] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [termsMissing, setTermsMissing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [serverFieldErrors, setServerFieldErrors] = useState<Record<string, string[]>>({});
@@ -114,6 +132,11 @@ export function StayBookingForm({
       setFormError("Please enter your name and email.");
       return;
     }
+    if (!acceptedTerms) {
+      setTermsMissing(true);
+      setFormError(TERMS_MESSAGE);
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -126,6 +149,7 @@ export function StayBookingForm({
         email: email.trim(),
         phone: phone.trim() === "" ? undefined : phone.trim(),
         website,
+        acceptedTerms,
       });
       if (!result.ok) {
         setFormError(result.error);
@@ -141,6 +165,7 @@ export function StayBookingForm({
     }
   };
 
+  const termsError = serverError("acceptedTerms") ?? (termsMissing ? TERMS_MESSAGE : undefined);
   const checkInError = dateError && !(checkOut && checkOut <= checkIn) ? dateError : serverError("checkIn");
   const checkOutError = dateError && checkOut && checkOut <= checkIn ? dateError : serverError("checkOut");
 
@@ -203,6 +228,11 @@ export function StayBookingForm({
           aria-describedby={describe("stay-guests", serverError("guests") ?? (guests !== "1" ? guestError : undefined))}
         />
       </FormField>
+
+      <p className="text-xs text-muted-foreground">
+        We use your contact details to manage your booking and email you about your stay. See our{" "}
+        <PolicyLink href="/privacy">Privacy Policy</PolicyLink>.
+      </p>
 
       <FormField id="stay-name" label="Full name" required error={serverError("name")}>
         <Input
@@ -295,6 +325,46 @@ export function StayBookingForm({
         ) : (
           <p className="text-muted-foreground">Choose your dates to see the price.</p>
         )}
+      </div>
+
+      <div className="grid gap-1 text-sm">
+        <h3 className="font-medium">Cancellation rules</h3>
+        {cancellationText ? (
+          <p className="text-muted-foreground">{cancellationText}</p>
+        ) : (
+          <p className="text-muted-foreground">
+            See our <PolicyLink href="/refunds">Refund Policy</PolicyLink>.
+          </p>
+        )}
+      </div>
+
+      <div className="grid gap-1.5">
+        <div className="flex items-start gap-2">
+          <input
+            id="stay-terms"
+            type="checkbox"
+            required
+            checked={acceptedTerms}
+            onChange={(e) => {
+              setAcceptedTerms(e.target.checked);
+              setTermsMissing(false);
+              setServerFieldErrors((errors) => ({ ...errors, acceptedTerms: [] }));
+            }}
+            aria-invalid={termsError ? true : undefined}
+            aria-describedby={describe("stay-terms", termsError)}
+            className="mt-0.5 size-4 shrink-0 accent-primary"
+          />
+          <label htmlFor="stay-terms">
+            I am 18 or older and I agree to the <PolicyLink href="/terms">Terms</PolicyLink>,{" "}
+            <PolicyLink href="/privacy">Privacy Policy</PolicyLink> and{" "}
+            <PolicyLink href="/refunds">Refund Policy</PolicyLink>
+          </label>
+        </div>
+        {termsError ? (
+          <p id="stay-terms-error" role="alert" className={cn("text-sm", TONE_TEXT.danger)}>
+            {termsError}
+          </p>
+        ) : null}
       </div>
 
       <Button type="submit" disabled={submitting} className="w-full">

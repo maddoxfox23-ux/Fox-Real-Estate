@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createSupabasePublicClient } from "@/lib/supabase/public";
 import { isValidIsoDate } from "@/lib/validations/money";
 import type {
+  CancellationPolicy,
   PublicStay,
   PublicStaySummary,
   UnavailableRange,
@@ -131,6 +132,38 @@ export async function getStay(slug: string): Promise<ActionResult<PublicStay | n
     };
   } catch (error) {
     console.error("[actions/public-stays:getStay]", error);
+    return { ok: false, error: GENERIC_ERROR };
+  }
+}
+
+/** Null when the slug is not a published stay. */
+export async function getStayCancellationPolicy(
+  slug: string,
+): Promise<ActionResult<CancellationPolicy | null>> {
+  const parsedSlug = slugParam.safeParse(slug);
+  if (!parsedSlug.success) return { ok: true, data: null };
+
+  try {
+    const supabase = createSupabasePublicClient();
+    const { data, error } = await supabase.rpc("public_stay_cancellation_policy", {
+      p_slug: parsedSlug.data,
+    });
+    if (error) {
+      console.error("[actions/public-stays:getStayCancellationPolicy]", error);
+      return { ok: false, error: GENERIC_ERROR };
+    }
+    const row = data?.[0];
+    if (!row) return { ok: true, data: null };
+    return {
+      ok: true,
+      data: {
+        fullRefundDays: Number(row.full_refund_days),
+        partialRefundDays: Number(row.partial_refund_days),
+        partialRefundPercent: Number(row.partial_refund_percent),
+      },
+    };
+  } catch (error) {
+    console.error("[actions/public-stays:getStayCancellationPolicy]", error);
     return { ok: false, error: GENERIC_ERROR };
   }
 }

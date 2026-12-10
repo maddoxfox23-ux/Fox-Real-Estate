@@ -14,6 +14,11 @@ export function isEmailConfigured(): boolean {
   return !!process.env.RESEND_API_KEY && !!process.env.EMAIL_FROM;
 }
 
+/** Optional address that guests' replies go to. */
+export function emailReplyTo(): string | undefined {
+  return process.env.EMAIL_REPLY_TO?.trim() || undefined;
+}
+
 /** Sends one email through Resend's HTTP API. Never throws; error text is short and holds no secrets or addresses. */
 export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
   const apiKey = process.env.RESEND_API_KEY;
@@ -32,6 +37,8 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
       body: JSON.stringify({
         from,
         to: [input.to],
+        // Left out of the JSON when unset.
+        reply_to: emailReplyTo(),
         subject: input.subject,
         html: input.html,
         text: input.text,

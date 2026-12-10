@@ -1,5 +1,7 @@
 import "server-only";
+import { emailReplyTo } from "@/lib/email/resend";
 import { formatCents } from "@/lib/format";
+import { describeCancellationPolicy } from "@/lib/validations/cancellation-text";
 import type { Database } from "@/src/types/supabase";
 
 export type DueEmailRow = Database["public"]["Functions"]["claim_due_emails"]["Returns"][number];
@@ -79,16 +81,13 @@ function customBlock(template: string, values: Record<string, string>): Block {
   };
 }
 
-function policyText(row: DueEmailRow): string {
-  const full = Number(row.full_refund_days);
-  const partial = Number(row.partial_refund_days);
-  const percent = Number(row.partial_refund_percent);
-  const parts = [`Full refund if cancelled ${full} or more days before check-in`];
-  if (percent > 0 && partial < full) {
-    parts.push(`${percent}% refund if cancelled ${partial} to ${full - 1} days before check-in`);
-  }
-  parts.push("no refund after that");
-  return `${parts.join("; ")}.`;
+function policyBlock(row: DueEmailRow): Block {
+  const text = describeCancellationPolicy({
+    fullRefundDays: Number(row.full_refund_days),
+    partialRefundDays: Number(row.partial_refund_days),
+    partialRefundPercent: Number(row.partial_refund_percent),
+  });
+  return { kind: "p", text: `Cancellation policy: ${text}` };
 }
 
 function addressLine(row: DueEmailRow): string {
@@ -147,8 +146,14 @@ function buildBlocks(row: DueEmailRow): { subject: string; blocks: Block[]; preh
           staySummary(row),
           { kind: "h", text: "Price" },
           priceRows(row),
+          policyBlock(row),
           ...instructions,
-          { kind: "p", text: "If you have questions, just reply to this email." },
+          {
+            kind: "p",
+            text: emailReplyTo()
+              ? "If you have questions, just reply to this email."
+              : "If you have questions, contact your host.",
+          },
         ],
       };
     }
@@ -172,7 +177,7 @@ function buildBlocks(row: DueEmailRow): { subject: string; blocks: Block[]; preh
             { kind: "p", text: `Here is what you need to check in at ${title}.` },
             ...(text
               ? ([{ kind: "custom", htmlText: escapeHtml(text).replace(/\r?\n/g, "<br>"), plainText: text }] as Block[])
-              : ([{ kind: "p", text: "Check-in is from " + formatTime(row.check_in_time) + ". Reply to this email if you need anything." }] as Block[])),
+              : ([{ kind: "p", text: "Check-in is from " + formatTime(row.check_in_time) + ". " + (emailReplyTo() ? "Reply to this email" : "Contact your host") + " if you need anything." }] as Block[])),
           ]),
           { kind: "h", text: "Your stay" },
           staySummary(row),
@@ -202,7 +207,7 @@ function buildBlocks(row: DueEmailRow): { subject: string; blocks: Block[]; preh
           ]),
           { kind: "h", text: "Refund" },
           { kind: "p", text: refundText },
-          { kind: "p", text: `Cancellation policy: ${policyText(row)}` },
+          policyBlock(row),
         ],
       };
     }

@@ -34,6 +34,10 @@ export const checkoutSchema = z
       .trim()
       .max(40, { error: "Phone must be 40 characters or fewer" })
       .optional(),
+    /** Guest confirms they are 18 or older and accepts the terms. */
+    acceptedTerms: z
+      .boolean({ error: "Please confirm you are 18 or older and accept the terms." })
+      .refine((v) => v, { error: "Please confirm you are 18 or older and accept the terms." }),
     /** Honeypot: real visitors leave it empty. */
     website: z.string().max(500).optional(),
   })

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { Building2, CalendarDays, Receipt } from "lucide-react";
+import { SiteFooter } from "@/components/legal/site-footer";
 import { buttonVariants } from "@/components/ui/button";
 
 const FEATURES = [
@@ -13,7 +14,7 @@ const FEATURES = [
   {
     icon: CalendarDays,
     title: "Short-term bookings",
-    body: "Track vacation-rental stays on a calendar or list, with guests and payouts.",
+    body: "Track vacation-rental stays on a calendar or list, with guests and payments.",
   },
   {
     icon: Receipt,
@@ -69,6 +70,7 @@ export default async function Home() {
           </ul>
         </section>
       </main>
+      <SiteFooter />
     </div>
   );
 }
