@@ -117,4 +117,6 @@ export type AdminOverview = {
   auditEventsLast7Days: number;
   isPlatformAdmin: boolean;
   recentAudit: AuditRow[];
+  /** Below the Portfolio plan: recentAudit is empty and the count is 0. */
+  auditLocked: boolean;
 };

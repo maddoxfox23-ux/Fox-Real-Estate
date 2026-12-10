@@ -550,3 +550,33 @@ The server audit filter accepts any table name (no change). UI: add `saved_views
 - `createCheckout` input requires `acceptedTerms: boolean` (must be `true`); otherwise `fieldErrors.acceptedTerms` = "Please confirm you are 18 or older and accept the terms."
 - Public routes added: `/privacy`, `/terms`, `/refunds`, `/cookies`.
 - Optional env `EMAIL_REPLY_TO`: sent as Resend `reply_to`.
+
+## Billing
+
+Paid plans (Stripe test mode). Database: `account_subscriptions` (migration `20261224000001_plan_tiers.sql`).
+
+### `@/lib/validations/billing` (client-safe)
+- `PLAN_IDS`, `PlanId = "starter"|"pro"|"portfolio"`, `BILLING_INTERVALS`, `BillingInterval = "month"|"year"`
+- `PLANS: Record<PlanId, Plan>`; `Plan = { id, name, monthlyPrice, yearlyMonthlyPrice, popular, limits: PlanLimits, features: readonly string[] }` (dollars per month); `PlanLimits = { properties: number|null; users: number|null }` (null = unlimited)
+- `PlanFeature = "reports"|"listings"|"scheduledEmails"|"customRoles"|"auditLog"|"customFields"|"formLayouts"`, `FEATURE_MIN_PLAN`, `planHasFeature(plan, feature): boolean`
+- `effectivePlan(row | null): PlanId`, `planLimitMessage(error): string|null`, `PRICE_LOOKUP_KEYS`
+- `subscriptionCheckoutSchema` `{ plan: "pro"|"portfolio", interval: BillingInterval }`; type `SubscriptionCheckoutInput`
+- `REPORTS_UPGRADE` = "Profit reports and CSV export need the Pro or Portfolio plan."
+- `AUDIT_UPGRADE` = "The audit log needs the Portfolio plan."
+- type `BillingOverview = { plan: PlanId; comped: boolean; status: string|null; interval: BillingInterval|null; currentPeriodEnd: string|null; cancelAtPeriodEnd: boolean; canManage: boolean; hasBillingAccount: boolean; usage: { properties: number; users: number }; limits: PlanLimits }`
+  - `plan` is the effective plan. `status` is the raw Stripe string (null = never subscribed; `past_due` still has access). Non-owners' `usage.users` omits pending invites.
+
+### `@/actions/billing`
+| Action | Signature | Errors |
+|---|---|---|
+| `getBillingOverview` | `() => Promise<ActionResult<BillingOverview>>` | "Not signed in", "No account found", generic |
+| `startSubscriptionCheckout` | `(input: SubscriptionCheckoutInput) => Promise<ActionResult<{ url: string }>>` | "Not signed in", "Choose a plan", "Only an account owner can manage billing", "This account has complimentary access, so there is nothing to buy.", generic |
+| `openBillingPortal` | `() => Promise<ActionResult<{ url: string }>>` | "Not signed in", "Only an account owner can manage billing", "There is no billing history for this account yet.", generic |
+
+On success do `window.location.assign(url)`. An already-subscribed account gets a portal URL from `startSubscriptionCheckout` (plan changes and cancellation happen there). Hide buy buttons when `comped` or `!canManage`.
+Page to build: `/billing` (protected). Stripe returns to `/billing?checkout=success`, `/billing?checkout=cancelled`, or `/billing` (from the portal). After success the plan can lag a few seconds until the webhook arrives.
+
+### How gated pages know
+- Reports: `getPortfolioReport` / `getPropertyPnl` return `{ ok: false, error: REPORTS_UPGRADE }`; compare with the constant and show an upgrade card linking to `/billing`. The three `/api/reports/*` CSV routes return 403 with that text. The expenses page should hide its export link unless `planHasFeature(overview.plan, "reports")`. `getIncomeExpenseSummary` (dashboard) is not gated.
+- Audit log: `listAuditLog` returns `{ ok: false, error: AUDIT_UPGRADE }`. `AdminOverview` has `auditLocked: boolean` (then `recentAudit` is `[]` and the count 0).
+- Other limits are enforced by the database; the existing actions (`createProperty`, `createInvite`, `acceptInvite`, `setPublished`, role, custom field and form layout writes) return the limit sentence as `error`. Show it as-is. To disable controls in advance use `getBillingOverview` with `planHasFeature`, or `usage` against `limits`.

@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { listExpenses } from "@/actions/expenses";
 import { hasPermission } from "@/lib/auth/permissions";
+import { planGateError } from "@/lib/auth/plan";
 import { moneyCell, toCsv, type CsvCell } from "@/lib/reports/csv";
 import { getCurrentAccountCached } from "@/lib/supabase/current-account";
 import { loadCustomFieldDefs, toCustomValues } from "@/lib/supabase/custom-fields";
@@ -46,6 +47,8 @@ export async function GET(request: Request): Promise<Response> {
     if (!(await hasPermission(account.data.id, "reports", "read"))) {
       return text(REPORTS_FORBIDDEN, 403);
     }
+    const gate = await planGateError(account.data.id, "reports");
+    if (gate) return text(gate, 403);
 
     const params = new URL(request.url).searchParams;
     const input = {

@@ -58,6 +58,57 @@ export type Database = {
         }
         Relationships: []
       }
+      // Plan tiers: members read; only the service role writes. No row = starter.
+      account_subscriptions: {
+        Row: {
+          account_id: string
+          plan: 'starter' | 'pro' | 'portfolio'
+          billing_interval: 'month' | 'year' | null
+          status: string
+          stripe_customer_id: string | null
+          stripe_subscription_id: string | null
+          current_period_end: string | null
+          cancel_at_period_end: boolean
+          comped: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          account_id: string
+          plan?: 'starter' | 'pro' | 'portfolio'
+          billing_interval?: 'month' | 'year' | null
+          status?: string
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          current_period_end?: string | null
+          cancel_at_period_end?: boolean
+          comped?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string
+          plan?: 'starter' | 'pro' | 'portfolio'
+          billing_interval?: 'month' | 'year' | null
+          status?: string
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          current_period_end?: string | null
+          cancel_at_period_end?: boolean
+          comped?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'account_subscriptions_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: true
+            referencedRelation: 'accounts'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       accounts_memberships: {
         Row: {
           id: string

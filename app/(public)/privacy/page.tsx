@@ -28,6 +28,12 @@ export default function PrivacyPage() {
           numbers never reach us. We keep a record of amounts paid and refunded.
         </li>
         <li>
+          <strong>Subscriptions:</strong> if you buy a paid plan, we send Stripe your account email
+          address, and you enter your payment details on Stripe&apos;s pages. We keep Stripe&apos;s customer
+          and subscription reference numbers, your plan, billing interval, subscription status and renewal
+          or end date.
+        </li>
+        <li>
           <strong>Records entered by property owners:</strong> information about tenants (such as name,
           email, phone and notes), leases, bookings, expenses, receipts and photos, including any extra
           fields an owner chooses to add.
@@ -60,10 +66,15 @@ export default function PrivacyPage() {
       <ul>
         <li>Clerk: sign-in and account profiles</li>
         <li>Supabase: database and file storage</li>
-        <li>Stripe: payments and refunds</li>
+        <li>Stripe: payments, refunds and subscription billing</li>
         <li>Resend: sending email</li>
       </ul>
       <p>Each provider also handles data under its own privacy terms.</p>
+      <p>
+        The pricing section of our home page loads a background picture from cdn.21st.dev, a third party.
+        Like any web server it receives your internet (IP) address and browser details when the picture
+        loads.
+      </p>
 
       <h2>How long we keep it</h2>
       <ul>

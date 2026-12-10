@@ -26,6 +26,8 @@ import {
   type RoleSummary,
   type UpdateRoleInput,
 } from "@/lib/validations/admin-types";
+import { planGateError } from "@/lib/auth/plan";
+import { planLimitMessage } from "@/lib/validations/billing";
 import { fieldErrorsFromIssues } from "@/lib/validations/money";
 import type { ActionResult } from "@/lib/validations/result";
 import type { Json, Tables } from "@/src/types/supabase";
@@ -41,6 +43,8 @@ const SYSTEM_ROLE_ORDER = ["Owner", "Member", "Manager", "Bookkeeper", "Viewer"]
 /** Maps database error codes to friendly text. Raw database messages are logged, never returned. */
 function friendlyError(context: string, error: DbError): string {
   console.error(`[actions/admin:${context}]`, error);
+  const limit = planLimitMessage(error);
+  if (limit) return limit;
   const detail = error.message ?? "";
   switch (error.code) {
     case "42501":
@@ -620,6 +624,8 @@ export async function listAuditLog(filters: AuditFilters = {}): Promise<ActionRe
   const accountId = access.data.accountId;
 
   try {
+    const gate = await planGateError(accountId, "auditLog");
+    if (gate) return { ok: false, error: gate };
     const supabase = await createSupabaseServerClient();
 
     // Always scoped to the active account (a platform admin could otherwise read every account through RLS).
@@ -697,15 +703,17 @@ export async function getAdminOverview(): Promise<ActionResult<AdminOverview>> {
     if (roles.error) return dbFailure("getAdminOverview", roles.error);
     if (recentCount.error) return dbFailure("getAdminOverview", recentCount.error);
     if (recent.error) return dbFailure("getAdminOverview", recent.error);
+    const auditLocked = (await planGateError(accountId, "auditLog")) !== null;
 
     return {
       ok: true,
       data: {
         memberCount: members.data.length,
         roleCount: roles.count ?? 0,
-        auditEventsLast7Days: recentCount.count ?? 0,
+        auditEventsLast7Days: auditLocked ? 0 : (recentCount.count ?? 0),
         isPlatformAdmin: access.data.isPlatformAdmin,
-        recentAudit: toAuditRows(recent.data, members.data),
+        recentAudit: auditLocked ? [] : toAuditRows(recent.data, members.data),
+        auditLocked,
       },
     };
   } catch (error) {

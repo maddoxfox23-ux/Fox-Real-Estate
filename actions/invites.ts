@@ -10,6 +10,7 @@ import {
   type AcceptInviteInput,
   type InviteInput,
 } from "@/lib/validations/account";
+import { planLimitMessage } from "@/lib/validations/billing";
 import type { Tables } from "@/src/types/supabase";
 import type { ActionResult } from "@/lib/validations/result";
 
@@ -19,6 +20,8 @@ const GENERIC_ERROR = "Something went wrong. Please try again.";
 
 function friendlyError(context: string, error: { code?: string; message?: string }): string {
   console.error(`[actions/invites:${context}]`, error);
+  const limit = planLimitMessage(error);
+  if (limit) return limit;
   if (error.code === "42501") return "Only an account owner can manage invites";
   if (error.code === "23505") return "A pending invite for this email already exists";
   if (error.code === "P0002") return "Invite not found or no longer valid";
@@ -27,6 +30,8 @@ function friendlyError(context: string, error: { code?: string; message?: string
 
 function acceptError(error: { code?: string; message?: string }): string {
   console.error("[actions/invites:acceptInvite]", error);
+  const limit = planLimitMessage(error);
+  if (limit) return limit;
   switch (error.code) {
     case "IV001":
       return "This invite was sent to a different email address";

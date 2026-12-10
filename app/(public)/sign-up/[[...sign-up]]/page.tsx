@@ -1,11 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ClerkProvider, SignUp } from "@clerk/nextjs";
-import { AuthShell, clerkAppearance } from "@/components/auth/auth-shell";
+import { ClerkProvider } from "@clerk/nextjs";
+import { AuthShell } from "@/components/auth/auth-shell";
+import { PlanSignUp } from "@/components/auth/plan-sign-up";
+import { subscriptionCheckoutSchema } from "@/lib/validations/billing";
 
 export const metadata: Metadata = { title: "Create account" };
 
-export default function SignUpPage() {
+export default async function SignUpPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const choice = subscriptionCheckoutSchema.safeParse(await searchParams);
   return (
     <ClerkProvider>
       <AuthShell
@@ -23,7 +30,7 @@ export default function SignUpPage() {
           </>
         }
       >
-        <SignUp appearance={clerkAppearance} />
+        <PlanSignUp choice={choice.success ? choice.data : null} />
       </AuthShell>
     </ClerkProvider>
   );

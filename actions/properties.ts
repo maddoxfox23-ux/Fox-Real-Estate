@@ -11,6 +11,7 @@ import {
 import type { CustomValues, WithCustomValues } from "@/lib/validations/custom-fields-types";
 import { getCurrentAccount } from "@/actions/accounts";
 import { propertyFormSchema, type PropertyFormInput } from "@/lib/validations/property";
+import { planLimitMessage } from "@/lib/validations/billing";
 import type { Enums, Tables } from "@/src/types/supabase";
 import type { ActionResult } from "@/lib/validations/result";
 
@@ -21,6 +22,8 @@ const GENERIC_ERROR = "Something went wrong. Please try again.";
 
 function friendlyError(context: string, error: { code?: string; message?: string }): string {
   console.error(`[actions/properties:${context}]`, error);
+  const limit = planLimitMessage(error);
+  if (limit) return limit;
   if (error.code === "42501") return "You don't have permission to do that";
   if (error.code === "22P02") return "Invalid property id";
   return GENERIC_ERROR;

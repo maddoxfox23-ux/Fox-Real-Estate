@@ -50,7 +50,36 @@ export default function TermsPage() {
         <li>Follow the property&apos;s check-in and check-out times and guest limit.</li>
       </ul>
 
-      <h2>Cancellations and refunds</h2>
+      <h2>Paid subscriptions</h2>
+      <p>
+        Accounts can use the free Starter plan or buy a paid plan (Pro or Portfolio).{" "}
+        <strong>The points below are draft wording that the operator still needs to confirm.</strong>
+      </p>
+      <ul>
+        <li>
+          Paid plans are billed through Stripe, in US dollars, every month or every year. The price and
+          billing interval are shown before you pay. A yearly plan is charged for the whole year up front.
+        </li>
+        <li>
+          <strong>Subscriptions renew automatically</strong> at the end of each period, and your payment
+          method is charged again, until you cancel.
+        </li>
+        <li>
+          An account owner can cancel at any time from the Billing page. You keep the paid plan until the
+          end of the period you have paid for.
+        </li>
+        <li>We do not refund partial periods, except where the law requires it.</li>
+        <li>
+          If we change a price, we will tell you in advance. The new price applies from a later renewal,
+          and you can cancel before then.
+        </li>
+        <li>
+          Each plan has limits and features. Moving to a lower plan does not delete your data, but you
+          cannot add more than the new plan allows. Moving to Starter unpublishes your listings.
+        </li>
+      </ul>
+
+      <h2>Cancellations and refunds of stays</h2>
       <p>
         Cancellations and refunds follow the rules of the property you book. The rules shown when you book are the ones that
         apply. See the{" "}

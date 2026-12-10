@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { getPortfolioReport } from "@/actions/reports";
 import { REPORTS_FORBIDDEN } from "@/lib/validations/admin-types";
+import { REPORTS_UPGRADE } from "@/lib/validations/billing";
 import { moneyCell, toCsv, type CsvCell } from "@/lib/reports/csv";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,9 @@ export async function GET(request: Request): Promise<Response> {
     const params = new URL(request.url).searchParams;
     const result = await getPortfolioReport(params.get("period") ?? undefined);
     if (!result.ok) {
-      if (result.error === REPORTS_FORBIDDEN) return text(result.error, 403);
+      if (result.error === REPORTS_FORBIDDEN || result.error === REPORTS_UPGRADE) {
+        return text(result.error, 403);
+      }
       return text(result.error, result.error === "Not signed in" ? 401 : 400);
     }
     const report = result.data;

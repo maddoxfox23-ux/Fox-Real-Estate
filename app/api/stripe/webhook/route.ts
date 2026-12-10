@@ -5,6 +5,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe/client";
 import { sendDueEmails } from "@/lib/email/dispatch";
 import { recordJobRun } from "@/lib/auth/job-runs";
+import { syncSubscription } from "@/lib/stripe/subscriptions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,6 +53,26 @@ export async function POST(req: Request): Promise<NextResponse> {
 async function processEvent(event: Stripe.Event): Promise<NextResponse> {
   try {
     const admin = createSupabaseAdminClient();
+
+    // Plan subscriptions. These never touch bookings.
+    if (
+      event.type === "customer.subscription.created" ||
+      event.type === "customer.subscription.updated" ||
+      event.type === "customer.subscription.deleted"
+    ) {
+      await syncSubscription(event.data.object.id);
+      return NextResponse.json({ received: true });
+    }
+    if (
+      (event.type === "checkout.session.completed" || event.type === "checkout.session.expired") &&
+      event.data.object.mode === "subscription"
+    ) {
+      const subscriptionId = idOf(event.data.object.subscription);
+      if (event.type === "checkout.session.completed" && subscriptionId) {
+        await syncSubscription(subscriptionId);
+      }
+      return NextResponse.json({ received: true });
+    }
 
     if (event.type === "checkout.session.completed") {
       const session = event.data.object;

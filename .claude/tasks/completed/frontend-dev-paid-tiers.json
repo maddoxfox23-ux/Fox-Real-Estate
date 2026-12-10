@@ -1,0 +1,34 @@
+{
+  "agent": "frontend-dev",
+  "task_id": "paid-tiers",
+  "status": "DONE",
+  "summary": "Built the paid tiers UI: landing page with glass pricing cards, plan-aware sign-up, billing page, upgrade states and subscription legal wording.",
+  "artifacts": [
+    "app/page.tsx",
+    "app/(pages)/billing/page.tsx",
+    "app/(pages)/billing/loading.tsx",
+    "app/(public)/sign-up/[[...sign-up]]/page.tsx",
+    "app/(public)/terms/page.tsx",
+    "app/(public)/refunds/page.tsx",
+    "app/(public)/privacy/page.tsx",
+    "app/(public)/cookies/page.tsx",
+    "app/(pages)/reports/page.tsx",
+    "app/(pages)/expenses/page.tsx",
+    "app/(admin)/admin/page.tsx",
+    "app/(admin)/admin/audit/page.tsx",
+    "components/ui/vitra-glass-pricing.tsx",
+    "components/billing/pricing-cards.tsx",
+    "components/billing/billing-button.tsx",
+    "components/billing/upgrade-card.tsx",
+    "components/billing/plan-format.ts",
+    "components/auth/plan-sign-up.tsx",
+    "components/landing/product-preview.tsx",
+    "components/nav/app-nav.tsx"
+  ],
+  "warnings": [
+    "Sign-up to billing, the billing page, Stripe checkout/portal and gated states were not exercised in a browser.",
+    "Billing is a fixed menu link; making it configurable would need database and server changes.",
+    "The pricing backdrop loads from cdn.21st.dev.",
+    "Subscription legal wording is draft and needs the owner's confirmation."
+  ]
+}

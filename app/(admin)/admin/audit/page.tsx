@@ -4,11 +4,13 @@ import { listAuditLog, listMembers } from "@/actions/admin";
 import { AUDIT_ACTIONS } from "@/lib/validations/admin-types";
 import { AuditFilters } from "@/components/admin/audit-filters";
 import { AuditTable } from "@/components/admin/audit-table";
+import { UpgradeCard } from "@/components/billing/upgrade-card";
 import { EmptyState } from "@/components/layout/data-table";
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { ErrorCard } from "@/components/ui/error-card";
 import { requireAdmin } from "@/lib/auth/require-admin";
+import { AUDIT_UPGRADE } from "@/lib/validations/billing";
 
 export const metadata: Metadata = { title: "Audit log" };
 
@@ -54,6 +56,18 @@ export default async function AdminAuditPage({
     }),
     listMembers(),
   ]);
+
+  if (!log.ok && log.error === AUDIT_UPGRADE) {
+    return (
+      <div className="grid gap-6">
+        <PageHeader title="Audit log" />
+        <UpgradeCard
+          title="See who changed what"
+          message={`${log.error} It keeps a record of changes to your properties, leases, tenants and more.`}
+        />
+      </div>
+    );
+  }
 
   const filtered = Boolean(values.entity || values.action || values.user || values.from || values.to);
 

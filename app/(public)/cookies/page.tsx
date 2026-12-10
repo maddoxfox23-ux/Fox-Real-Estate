@@ -24,6 +24,12 @@ const ROWS = [
     type: "Functional",
   },
   {
+    name: "signup_plan (browser session storage, until the tab is closed)",
+    setBy: "This site",
+    purpose: "Remembers the plan you picked while you create an account",
+    type: "Functional",
+  },
+  {
     name: "__clerk_environment, __clerk_protect_*, clerk_telemetry_throttler (browser local storage)",
     setBy: "Clerk",
     purpose: "Sign-in settings, bot protection and, in development, usage reporting to Clerk",
@@ -68,6 +74,12 @@ export default function CookiesPage() {
 
       <h2>Payments</h2>
       <p>Stripe sets its own cookies on its payment page, under Stripe&apos;s own policies.</p>
+
+      <h2>Pictures from other sites</h2>
+      <p>
+        The home page loads a pricing background picture from cdn.21st.dev. We do not control what that
+        service logs. See the <Link href="/privacy">Privacy Policy</Link>.
+      </p>
 
       <h2>Your choices</h2>
       <p>

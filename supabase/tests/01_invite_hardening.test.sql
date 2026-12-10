@@ -4,6 +4,9 @@ select plan(12);
 -- Fixtures (as postgres, bypassing RLS)
 insert into public.accounts (id, name, created_by) values
   ('aaaaaaaa-0000-0000-0000-000000000001', 'Account A', 'user_a');
+-- Plan tiers: this file is not about plan limits, so its accounts get everything (rolled back at the end).
+insert into public.account_subscriptions (account_id, plan, status, comped)
+  select id, 'portfolio', 'active', true from public.accounts on conflict (account_id) do nothing;
 insert into public.accounts_memberships (account_id, user_id, role) values
   ('aaaaaaaa-0000-0000-0000-000000000001', 'user_a', 'owner');
 

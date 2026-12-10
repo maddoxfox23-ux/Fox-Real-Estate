@@ -13,6 +13,8 @@ import type { Database } from "@/src/types/supabase";
  *   - actions/booking-cancellation.ts (only after the signed-in staff member's access to the
  *     booking was verified through the RLS client),
  *   - lib/auth/job-runs.ts (recordJobRun, called by the three cron routes and the Stripe webhook),
+ *   - lib/stripe/subscriptions.ts (Stripe webhook) and actions/billing.ts (only after the owner
+ *     check): the one exception to the "no table access" rule, for account_subscriptions only,
  * and ONLY to call the service-role-only RPCs: create_public_booking_hold,
  * attach_checkout_session, confirm_booking_payment, release_booking_hold,
  * expire_stale_holds, get_booking_for_confirmation, claim_due_emails, mark_email_result,

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { listProperties } from "@/actions/properties";
 import { getPortfolioReport, getPropertyPnl } from "@/actions/reports";
+import { UpgradeCard } from "@/components/billing/upgrade-card";
 import { PeriodPicker } from "@/components/reports/period-picker";
 import { PortfolioReportView } from "@/components/reports/portfolio-report-view";
 import { PropertyPnlView } from "@/components/reports/property-pnl-view";
@@ -11,6 +12,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ErrorCard } from "@/components/ui/error-card";
 import { PageHeader } from "@/components/layout/page-header";
+import { REPORTS_UPGRADE } from "@/lib/validations/billing";
 
 const UUID_SHAPE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
@@ -25,6 +27,14 @@ function first(value: string | string[] | undefined): string | undefined {
 }
 
 export const metadata: Metadata = { title: "Reports" };
+
+function reportError(title: string, error: string) {
+  return error === REPORTS_UPGRADE ? (
+    <UpgradeCard title="Unlock profit reports" message={error} />
+  ) : (
+    <ErrorCard title={title} message={error} />
+  );
+}
 
 export default async function ReportsPage({
   searchParams,
@@ -46,7 +56,7 @@ export default async function ReportsPage({
       picker = <PeriodPicker key={report.data.period.value} tab="portfolio" period={report.data.period} />;
       body = <PortfolioReportView report={report.data} />;
     } else {
-      body = <ErrorCard title="We couldn't load the portfolio report" message={report.error} />;
+      body = reportError("We couldn't load the portfolio report", report.error);
     }
   } else {
     const properties = await listProperties();
@@ -91,7 +101,7 @@ export default async function ReportsPage({
           />
         );
       } else {
-        body = <ErrorCard title="We couldn't load the property report" message={pnl.error} />;
+        body = reportError("We couldn't load the property report", pnl.error);
       }
     }
   }

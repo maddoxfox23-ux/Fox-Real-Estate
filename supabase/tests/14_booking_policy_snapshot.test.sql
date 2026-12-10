@@ -6,6 +6,9 @@ select plan(22);
 -- Fixtures (as postgres, bypassing RLS). A settings row is created automatically with each property.
 insert into public.accounts (id, name, created_by) values
   ('aaaaaaaa-0000-0000-0000-000000000001', 'Account A', 'user_a');
+-- Plan tiers: this file is not about plan limits, so its accounts get everything (rolled back at the end).
+insert into public.account_subscriptions (account_id, plan, status, comped)
+  select id, 'portfolio', 'active', true from public.accounts on conflict (account_id) do nothing;
 insert into public.accounts_memberships (account_id, user_id, role) values
   ('aaaaaaaa-0000-0000-0000-000000000001', 'user_a', 'owner');
 insert into public.properties (id, account_id, name, address_line1, city, state, postal_code, property_type, created_by,

@@ -8,6 +8,7 @@ import {
   BarChart3,
   CalendarDays,
   Cog,
+  CreditCard,
   FileText,
   LayoutDashboard,
   MenuIcon,
@@ -45,19 +46,36 @@ type AppNavProps = {
   items?: { href: string; label: string }[];
 };
 
-function AdminLink({ onNavigate, className }: { onNavigate?: () => void; className?: string }) {
+/** Billing and Admin are fixed: they are not part of the account's menu settings. */
+function FixedLinks({
+  pathname,
+  showAdminLink,
+  onNavigate,
+}: {
+  pathname: string;
+  showAdminLink: boolean;
+  onNavigate?: () => void;
+}) {
+  const className =
+    "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-primary/10 aria-[current=page]:text-primary";
   return (
-    <Link
-      href="/admin"
-      onClick={onNavigate}
-      className={cn(
-        "flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-        className,
-      )}
-    >
-      <Cog className="size-4 shrink-0" aria-hidden="true" />
-      Admin
-    </Link>
+    <>
+      <Link
+        href="/billing"
+        aria-current={pathname === "/billing" ? "page" : undefined}
+        onClick={onNavigate}
+        className={className}
+      >
+        <CreditCard className="size-4 shrink-0" aria-hidden="true" />
+        Billing
+      </Link>
+      {showAdminLink ? (
+        <Link href="/admin" onClick={onNavigate} className={className}>
+          <Cog className="size-4 shrink-0" aria-hidden="true" />
+          Admin
+        </Link>
+      ) : null}
+    </>
   );
 }
 
@@ -153,11 +171,9 @@ export function AppNav({
         <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-2">
           <NavLinks links={links} pathname={pathname} />
         </nav>
-        {showAdminLink ? (
-          <div className="border-t px-3 py-2">
-            <AdminLink />
-          </div>
-        ) : null}
+        <div className="border-t px-3 py-2">
+          <FixedLinks pathname={pathname} showAdminLink={showAdminLink} />
+        </div>
         <div className="flex items-center justify-between gap-2 border-t p-3">
           {switchAccountAction ? (
             accounts.length > 1 ? (
@@ -209,11 +225,13 @@ export function AppNav({
               <nav aria-label="Main">
                 <NavLinks links={links} pathname={pathname} onNavigate={() => setOpen(false)} />
               </nav>
-              {showAdminLink ? (
-                <div className="mt-2 border-t pt-2">
-                  <AdminLink onNavigate={() => setOpen(false)} />
-                </div>
-              ) : null}
+              <div className="mt-2 border-t pt-2">
+                <FixedLinks
+                  pathname={pathname}
+                  showAdminLink={showAdminLink}
+                  onNavigate={() => setOpen(false)}
+                />
+              </div>
               {switchAccountAction ? (
                 <div className="mt-3 border-t pt-3">
                   {accounts.length > 1 ? (

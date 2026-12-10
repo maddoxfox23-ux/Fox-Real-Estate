@@ -7,6 +7,7 @@ import { assertAdmin } from "@/lib/auth/require-admin";
 import { requireRecentAuth } from "@/lib/auth/reverification";
 import { toCustomFieldDef } from "@/lib/supabase/custom-fields";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { planLimitMessage } from "@/lib/validations/billing";
 import {
   createCustomFieldSchema,
   customEntitySchema,
@@ -32,6 +33,8 @@ const NOT_FOUND = "Custom field not found";
 /** Maps database error codes to friendly text and the form field they belong to. Raw messages are only logged. */
 function dbFailure(context: string, error: DbError): Failure {
   console.error(`[actions/custom-fields:${context}]`, error);
+  const limit = planLimitMessage(error);
+  if (limit) return { ok: false, error: limit };
   const on = (field: string, message: string): Failure => ({
     ok: false,
     error: message,

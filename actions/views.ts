@@ -8,6 +8,7 @@ import { requireRecentAuth } from "@/lib/auth/reverification";
 import { getCurrentAccountCached } from "@/lib/supabase/current-account";
 import { loadCustomFieldDefs } from "@/lib/supabase/custom-fields";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { planLimitMessage } from "@/lib/validations/billing";
 import { customEntitySchema } from "@/lib/validations/custom-fields";
 import type { CustomEntity } from "@/lib/validations/custom-fields-types";
 import { fieldErrorsFromIssues } from "@/lib/validations/money";
@@ -69,6 +70,8 @@ const DB_ERRORS: Record<string, [string | null, string]> = {
 
 function dbFailure(context: string, error: DbError): Failure {
   console.error(`[actions/views:${context}]`, error);
+  const limit = planLimitMessage(error);
+  if (limit) return { ok: false, error: limit };
   const known = error.code ? DB_ERRORS[error.code] : undefined;
   if (!known) return { ok: false, error: GENERIC_ERROR };
   const [field, message] = known;

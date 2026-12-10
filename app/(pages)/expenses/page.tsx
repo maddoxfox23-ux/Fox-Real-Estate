@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getBillingOverview } from "@/actions/billing";
 import { listExpenseCategories } from "@/actions/expense-categories";
 import { listExpenses } from "@/actions/expenses";
 import { listProperties } from "@/actions/properties";
@@ -22,6 +23,7 @@ import {
 import { PageHeader } from "@/components/layout/page-header";
 import { ErrorCard } from "@/components/ui/error-card";
 import { formatCents, formatDate } from "@/lib/format";
+import { planHasFeature } from "@/lib/validations/billing";
 import { parseExpenseFilters, type ExpenseListItem } from "@/lib/validations/expense";
 
 type SearchParams = {
@@ -76,7 +78,7 @@ export default async function ExpensesPage({
     to: first(raw.to),
   });
 
-  const [expenses, properties, categories, saved] = await Promise.all([
+  const [expenses, properties, categories, saved, billing] = await Promise.all([
     listExpenses({
       property: filters.property,
       category: filters.category,
@@ -86,7 +88,9 @@ export default async function ExpensesPage({
     listProperties(),
     listExpenseCategories({ includeArchived: true }),
     loadListView("expenses", raw.view),
+    getBillingOverview(),
   ]);
+  const canExport = billing.ok && planHasFeature(billing.data.plan, "reports");
 
   const exportParams = new URLSearchParams();
   if (filters.property !== "all") exportParams.set("property", filters.property);
@@ -113,9 +117,11 @@ export default async function ExpensesPage({
             <Link href="/expenses/categories" className={buttonVariants({ variant: "outline" })}>
               Manage categories
             </Link>
-            <a href={exportHref} className={buttonVariants({ variant: "outline" })}>
-              Export CSV
-            </a>
+            {canExport ? (
+              <a href={exportHref} className={buttonVariants({ variant: "outline" })}>
+                Export CSV
+              </a>
+            ) : null}
             <Link href="/expenses/new" className={buttonVariants()}>
               Add expense
             </Link>

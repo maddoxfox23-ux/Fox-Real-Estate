@@ -1,0 +1,19 @@
+{
+  "agent": "backend-dev",
+  "task_id": "paid-tiers",
+  "status": "DONE",
+  "summary": "Built the server side of paid tiers: plan catalogue, billing actions, subscription webhook handling, plan limit messages and report/audit gates.",
+  "artifacts": [
+    "lib/validations/billing.ts",
+    "actions/billing.ts",
+    "lib/stripe/subscriptions.ts",
+    "lib/auth/plan.ts",
+    "app/api/stripe/webhook/route.ts",
+    ".claude/tasks/completed/api-contract.md"
+  ],
+  "warnings": [
+    "Type-check and lint pass; nothing was run against Stripe or a database.",
+    "Migration 20261224000001_plan_tiers.sql must be applied before this code runs, or reports and the audit log return a generic error.",
+    "The Stripe webhook endpoint must send customer.subscription.created, updated and deleted."
+  ]
+}

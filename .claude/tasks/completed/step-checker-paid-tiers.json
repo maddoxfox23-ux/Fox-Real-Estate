@@ -1,0 +1,17 @@
+{
+  "agent": "step-checker",
+  "phase": "paid-tiers",
+  "verdict": "PASS",
+  "blocking": [],
+  "non_blocking": [
+    {"check": "not executed", "detail": "supabase/migrations/20261224000001_plan_tiers.sql and supabase/tests/00-15 were reviewed by reading only; never run", "responsible_agent": "database-dev"},
+    {"check": "deploy order", "detail": "Paste the migration before the new app code is used; without account_subscriptions, reports, billing and audit log fail", "responsible_agent": "backend-dev"},
+    {"check": "public draft wording", "detail": "app/(public)/terms/page.tsx and app/(public)/refunds/page.tsx show 'Draft wording that the operator still needs to confirm'; resolve before launch", "responsible_agent": "frontend-dev"},
+    {"check": "app-only gates", "detail": "Reports and audit log gates are enforced only in lib/auth/plan.ts callers; report RPCs and audit_log remain readable with the user's own token (own data only)", "responsible_agent": "database-dev"},
+    {"check": "double checkout", "detail": "actions/billing.ts: two simultaneous first-time checkouts both skip expiring open sessions", "responsible_agent": "backend-dev"},
+    {"check": "webhook retry", "detail": "lib/stripe/subscriptions.ts: a subscription event for a deleted account hits the foreign key and returns 500 until Stripe stops retrying", "responsible_agent": "backend-dev"},
+    {"check": "guest payments", "detail": "Pro sells direct booking while guest money goes to the platform Stripe account and no payout path exists (disclosed in app/page.tsx FAQ); owner decision", "responsible_agent": "senior-manager"},
+    {"check": "new library", "detail": "package.json adds 'motion', not in the CLAUDE.md stack list; confirm the user approved it", "responsible_agent": "frontend-dev"}
+  ],
+  "checked_at": "2026-12-10T00:00:00.000Z"
+}

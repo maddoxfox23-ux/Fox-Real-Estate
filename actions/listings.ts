@@ -14,6 +14,7 @@ import {
   type OwnerListingPhoto,
   type PhotoUpdateInput,
 } from "@/lib/validations/listing";
+import { planLimitMessage } from "@/lib/validations/billing";
 import { fieldErrorsFromIssues } from "@/lib/validations/money";
 import type { ActionResult } from "@/lib/validations/result";
 import type { Tables } from "@/src/types/supabase";
@@ -43,6 +44,8 @@ const idSchema = z.uuid();
 
 function friendlyError(context: string, error: DbError): string {
   console.error(`[actions/listings:${context}]`, error);
+  const limit = planLimitMessage(error);
+  if (limit) return limit;
   if (error.code === "42501") return "You don't have permission to do that";
   return GENERIC_ERROR;
 }

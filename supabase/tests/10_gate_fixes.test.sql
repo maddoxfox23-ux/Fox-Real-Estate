@@ -8,6 +8,9 @@ select plan(30);
 insert into public.accounts (id, name, created_by) values
   ('a1a1a1a1-0000-0000-0000-000000000001', 'Account A', 'user_o'),
   ('b1b1b1b1-0000-0000-0000-000000000002', 'Account B', 'user_b');
+-- Plan tiers: this file is not about plan limits, so its accounts get everything (rolled back at the end).
+insert into public.account_subscriptions (account_id, plan, status, comped)
+  select id, 'portfolio', 'active', true from public.accounts on conflict (account_id) do nothing;
 insert into public.accounts_memberships (account_id, user_id, role) values
   ('a1a1a1a1-0000-0000-0000-000000000001', 'user_o', 'owner'),
   ('a1a1a1a1-0000-0000-0000-000000000001', 'user_adm', 'member'),

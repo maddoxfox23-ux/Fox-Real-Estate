@@ -5,6 +5,7 @@ import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentAccount } from "@/actions/accounts";
 import { hasPermission } from "@/lib/auth/permissions";
+import { planGateError } from "@/lib/auth/plan";
 import { REPORTS_FORBIDDEN } from "@/lib/validations/admin-types";
 import {
   resolvePeriod,
@@ -125,6 +126,8 @@ export async function getPropertyPnl(
     if (!(await hasPermission(current.data.id, "reports", "read"))) {
       return { ok: false, error: REPORTS_FORBIDDEN };
     }
+    const gate = await planGateError(current.data.id, "reports");
+    if (gate) return { ok: false, error: gate };
 
     const resolved = resolvePeriod(period, todayUtc());
     const supabase = await createSupabaseServerClient();
@@ -186,6 +189,8 @@ export async function getPortfolioReport(period?: string): Promise<ActionResult<
     if (!(await hasPermission(current.data.id, "reports", "read"))) {
       return { ok: false, error: REPORTS_FORBIDDEN };
     }
+    const gate = await planGateError(current.data.id, "reports");
+    if (gate) return { ok: false, error: gate };
 
     const resolved = resolvePeriod(period, todayUtc());
     const supabase = await createSupabaseServerClient();
